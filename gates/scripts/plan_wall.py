@@ -4,10 +4,11 @@ from __future__ import annotations
 import re
 
 from docs import Doc, PLAN_FILE, canon_kind
-from common import Failure, _num
+from common import Failure, _num, own_size, size_unit
 
 
 PLAIN_TEXT_MAX_LINES = 10  # GATES.md `plain_text_max_lines` changes it (set from the brief)
+PLAIN_TEXT_MAX_WORDS = 100  # sizes in words (GATES.md `size_unit: words`): `plain_text_max_words` changes it
 # the visual elements of the library (elements/library.md) break a run of plain text; a summary and a FAQ do not.
 # A kind breaks a run when it has one of these words: «bulleted_list», «comparison table», «steps vertical» too
 _BREAK_WORD = re.compile(r"\b(?:lists?|tiles?|tables?|figures?|callouts?|screenshots?|diagrams?|images?|charts?|"
@@ -32,11 +33,14 @@ def gate_plan_wall(doc: Doc) -> list[Failure]:
     goes over the limit is allowed, a single long paragraph included; the plan breaks the run right after it, so a
     paragraph that comes when the run is already over the limit fails."""
     out: list[Failure] = []
-    if "plain_text_max_lines" in doc.config and not re.search(r"\d", doc.config["plain_text_max_lines"]):
-        return [Failure("config", "GATES.md", doc.config["plain_text_max_lines"],
-                        "`plain_text_max_lines:` has no number, so gate plain-text-wall cannot run: write the number "
-                        "of lines, or remove the line for the default 10")]
-    limit = _num(doc, "plain_text_max_lines", "plain-text-wall", out, default=PLAIN_TEXT_MAX_LINES)
+    unit = size_unit(doc)
+    key, default = (("plain_text_max_lines", PLAIN_TEXT_MAX_LINES) if unit == "lines"
+                    else ("plain_text_max_words", PLAIN_TEXT_MAX_WORDS))
+    if key in doc.config and not re.search(r"\d", doc.config[key]):
+        return [Failure("config", "GATES.md", doc.config[key],
+                        f"`{key}:` has no number, so gate plain-text-wall cannot run: write the number "
+                        f"of {unit}, or remove the line for the default {default}")]
+    limit = _num(doc, key, "plain-text-wall", out, default=default)
     run: list = []        # the paragraphs of the current run
     parent = None
     for r in doc.plans.get(3, []):
@@ -48,13 +52,13 @@ def gate_plan_wall(doc: Doc) -> list[Failure]:
             continue
         if role != "adds":
             continue
-        total = sum(x.lines or 0 for x in run)
+        total = sum(own_size(doc, x) or 0 for x in run)
         if total > limit:
             span = f"{run[0].id} to {run[-1].id}" if len(run) > 1 else run[0].id
             out.append(Failure(
-                "plain-text-wall", f"{PLAN_FILE} {r.id}", f"{total:g} lines",
-                f"plain paragraphs {span} already run {total:g} lines, more than {limit:g} (GATES.md "
-                f"plain_text_max_lines, {PLAIN_TEXT_MAX_LINES} when absent), and {r.id} is one more paragraph: right "
+                "plain-text-wall", f"{PLAN_FILE} {r.id}", f"{total:g} {unit}",
+                f"plain paragraphs {span} already run {total:g} {unit}, more than {limit:g} (GATES.md "
+                f"{key}, {default} when absent), and {r.id} is one more paragraph: right "
                 f"after {run[-1].id}, put an element of the library that breaks plain text (a list, a table, a "
                 "diagram, steps, a stat, a callout, …), or start a new subsection there"))
             run = []      # one failure per place to break; the count starts again from this paragraph

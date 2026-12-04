@@ -30,7 +30,7 @@ only what clearly does.
 
 ## The gate
 
-A screenshot keeps a band of background around its content on every side: it is taken or cropped
+A screenshot keeps a band of background around its content on every side (the author, 23.11): it is taken or cropped
 with spare room, so nothing in it runs into the edge of the image. In the printed document a screenshot whose
 content touches its edge looks cut off, and the reader cannot tell whether something is missing beyond the edge.
 

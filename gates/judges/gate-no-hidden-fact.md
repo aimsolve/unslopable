@@ -1,6 +1,6 @@
 ---
 name: gate-no-hidden-fact
-description: Gate judge: no fact is hidden in a tile's title, a table's header or a note under a table or tiles. One judge per table or set of tiles; started by the gate hook on TEXT.md; answers PASSED or NOT PASSED.
+description: Gate judge: no fact is hidden in a tile's title or a table's header. One judge per table or set of tiles; started by the gate hook on TEXT.md; answers PASSED or NOT PASSED.
 tools: Read
 ---
 
@@ -31,12 +31,13 @@ only what clearly does.
 
 ## The gate
 
-A reader takes facts from the body of a block: a tile's text, a table's cells. A fact that sits only
-in a title, a subtitle, a header or a note under the block is missed. It fails when a tile's title says more than a
-name («Pro: unlimited seats, 20 GB»), when a header carries a condition or a number the cells do not («Price, before
-the 10 % discount»), or when a note under the block or a parenthesis at its edge adds something the reader needs
-(«Prices exclude VAT», «Not available in the EU») that no cell or tile body states. A note that only repeats or
-points to what the body says passes.
+A reader takes facts from the body of a block: a tile's text, a table's cells (the author, 21.11). A fact that sits only
+in a title, a subtitle or a header is missed. It fails when a tile's title says more than a name («Pro: unlimited
+seats, 20 GB»), when a header carries a condition or a number the cells do not («Price, before the 10 % discount»),
+or when a parenthesis at the block's edge, in a header or a title, adds something the reader needs («(prices
+exclude VAT)», «(not in the EU)») that no cell or tile body states. A parenthesis that only repeats or points to
+what the body says passes. A note under the block is not this gate's: nothing but the block stands under its marker,
+and a script gate fails a note there; a condition the reader needs is a cell, a column, a row label or a paragraph.
 
-The input has the block and what follows it under the same element marker, if anything. Quote each fact that sits
-only in a title, a header or a note, and say in one line where it should be.
+The input has the block. Quote each fact that sits only in a title, a header or a parenthesis at the edge, and say
+in one line where it should be: in a cell, a column, a row label or the tile's body.

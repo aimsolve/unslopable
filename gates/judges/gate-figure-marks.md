@@ -30,9 +30,10 @@ only what clearly does.
 
 ## The gate
 
-Every mark on a figure that carries meaning is explained: a colour that sets some boxes apart, an
+Every mark on a figure that carries meaning is explained (the author, 21.11): a colour that sets some boxes apart, an
 icon, a dashed or a thick line, a crossed-out box, a badge. The reader must be able to say what each one means
-from the figure's legend, its caption or the text. It fails when a mark sets things apart and nothing says what
+from the figure's legend, its caption (the line the reader sees under it) or the text. The alt text is not shown
+to the reader and explains nothing. It fails when a mark sets things apart and nothing says what
 it means: green and orange boxes with no word on what green and orange stand for; a dashed arrow beside solid ones
 with no legend, caption or sentence that says what the dashes mean; a lock icon on one box with no word on it.
 
@@ -40,7 +41,7 @@ Not a mark: the colours of the brand used the same way everywhere (all boxes one
 arrowheads, the frames of zones whose names are written on them, and the text of an application a screenshot
 shows. A mark explained by a word right beside it on the figure is explained.
 
-Look at the image. The input has the plan's description of the figure, its caption (from the text, or the
-drawing's own title before the figure is in the text), the colours and line styles a script found in an SVG, and
+Look at the image. The input has the plan's description of the figure, its caption and its alt text, each said
+apart (from the text; before the figure is in the text, the drawing's own title, which is its alt text), the colours and line styles a script found in an SVG, and
 the text written so far. Quote each mark that is not explained by describing it in a few words («the dashed
 arrow from the session to the thread», «the orange boxes»), and say in one line that nothing explains it.

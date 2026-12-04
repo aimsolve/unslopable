@@ -156,7 +156,7 @@ class Parsing(unittest.TestCase):
         self.assertEqual(t, {"check valve": "explain", "tap": "known", "PSI": "explain", "DIN 1988": "link"})
 
     def test_terms_two_lists_under_headings(self):
-        # new form: two bulleted lists under headings; `(link)` marks a known term linked at first mention
+        # new form (the author, 23.11): two bulleted lists under headings; `(link)` marks a known term linked at first mention
         t = docs.read_terms(
             "# Terms\n\nApproved by the author.\n- not a term — the intro is not under a list heading\n\n"
             "## Known\n\n- pump — moves water from the well to the tank\n"
@@ -181,16 +181,20 @@ class Parsing(unittest.TestCase):
     def test_fixture_plan_and_text(self):
         d = docs.load(FIXTURE)
         self.assertEqual(d.plan_problems, [])
-        self.assertEqual([r.id for r in d.plans[1]], ["S1", "S2"])
-        self.assertEqual([r.id for r in d.plans[2]], ["S2.1", "S2.2"])
-        self.assertEqual([r.id for r in d.plans[3]], ["S1.e1", "S1.e2", "S1.e3", "S2.1.e1", "S2.2.e1"])
-        self.assertEqual(d.plans[3][0].lines, 4)
+        self.assertEqual([r.id for r in d.plans[1]], ["S0", "S1", "S2"])
+        self.assertEqual([r.id for r in d.plans[2]], ["S2.0", "S2.1", "S2.2"])
+        self.assertEqual([r.id for r in d.plans[3]], ["S0.e1", "S1.e1", "S1.e2", "S1.e3", "S2.0.e1", "S2.1.e1",
+                                                      "S2.2.e0", "S2.2.e1"])
+        self.assertEqual(d.plans[3][1].lines, 4)
+        self.assertEqual(d.plan_row("S0").get("heading_none"), "yes")    # the lead: no heading in the text
+        self.assertEqual(d.plan_row("S2.0").get("heading_none"), "yes")  # S2's intro
         self.assertEqual(d.section_of("S2.2.e1"), "S2")
         self.assertEqual(d.plan_row("S2.2.e1").get("parent"), "S2.2")
         self.assertEqual(d.plan_row("S2.1").get("parent"), "S2")
         self.assertEqual(d.plan_row("S1").get("parent"), "")
         kinds = [b.kind for b in d.text.blocks]
-        self.assertEqual(kinds, ["paragraph", "figure", "paragraph", "paragraph", "paragraph", "list"])
+        self.assertEqual(kinds, ["paragraph", "paragraph", "figure", "paragraph", "paragraph", "paragraph",
+                                 "paragraph", "list"])
         self.assertEqual(d.text.unmarked, [])
 
     def test_item_fields(self):
@@ -578,7 +582,7 @@ class TextGates(unittest.TestCase):
             f.close()
 
     def test_term_counts_skip_items_explained_in_their_own_row(self):
-        # Items of an outside list explained in their own row, item or tile are not counted
+        # The author, 23.11: items of an outside list explained in their own row, item or tile are not counted
         terms = ("# Terms\n\n## Known\n\n- tap — a water outlet\n\n## Explain\n\n- A1 — a grade\n- B2 — a grade\n"
                  "- C3 — a grade\n- pressure switch — one sensor per tank\n")
         f = self.text("""
@@ -869,7 +873,7 @@ class Flags(unittest.TestCase):
 
 @unittest.skipIf(NO_SPACY, "spaCy")
 class LeadInAndMarking(unittest.TestCase):
-    """A list or table is led in; an `explain` term is marked at its first use."""
+    """A list or table is led in; an `explain` term is marked at its first use (the author, 23.11)."""
 
     def test_list_after_heading_fails_and_led_in_list_goes_to_a_judge(self):
         f = Folder()
@@ -879,7 +883,8 @@ class LeadInAndMarking(unittest.TestCase):
             reqs = jg.text_requests(doc, [])
             self.assertEqual(len([r for r in reqs if r.gate == "list-lead-in"]), 1)
             t = f.path / "TEXT.md"
-            t.write_text(t.read_text().replace("Four people decide who may change the limits.\n\n", ""))
+            t.write_text(t.read_text().replace("<!-- S2.2.e0 -->\nThe limits keep the pressure of the pump in a safe range. Four "
+                                               "people decide who may change the limits.\n\n", ""))
             self.assertIn("list-lead-in", gates_of(list_lead_in.gate_list_lead_in(f.doc())))
         finally:
             f.close()
@@ -913,7 +918,7 @@ class LeadInAndMarking(unittest.TestCase):
 
 @unittest.skipIf(NO_SPACY, "SKIP_SPACY=1")
 class Cohesion(unittest.TestCase):
-    """Heap of facts and enumerations in running text: the parse marks, one judge per paragraph."""
+    """Heap of facts and enumerations in running text (the author, 23.11): the parse marks, one judge per paragraph."""
 
     def test_parse(self):
         res = cohesion.parse_cohesion([
@@ -1036,10 +1041,10 @@ class JudgeRequests(unittest.TestCase):
         reqs = jg.text_requests(docs.load(FIXTURE), [])
         g = [r.gate for r in reqs]
         self.assertEqual(g.count("term-explained"), 2)      # one per explain term used
-        self.assertEqual(g.count("flow-sentences"), 3)      # paragraphs with 2+ sentences
-        self.assertEqual(g.count("flow-paragraphs"), 1)     # S1.e3 after the figure, same part
-        self.assertEqual(g.count("flow-sections"), 2)       # both sections complete
-        self.assertEqual(g.count("out-of-scope"), 2)
+        self.assertEqual(g.count("flow-sentences"), 4)      # paragraphs with 2+ sentences
+        self.assertEqual(g.count("flow-paragraphs"), 1)     # S1.e3 after the figure
+        self.assertEqual(g.count("flow-sections"), 3)       # the lead and both sections complete
+        self.assertEqual(g.count("out-of-scope"), 3)
 
     def test_incomplete_section_waits(self):
         f = Folder(**{"TEXT.md": "<!-- S1.e1 -->\nFamilies open a tap. It fills the glass.\n"})
@@ -1055,6 +1060,22 @@ class JudgeRequests(unittest.TestCase):
         try:
             one = [r.id for r in jg.plan_requests(f.doc(), 1) if r.gate == "section-has-material"]
             (f.path / "FACTS.md").write_text("F1 one fact\nF2 another\n")
+            two = [r.id for r in jg.plan_requests(f.doc(), 1) if r.gate == "section-has-material"]
+            self.assertNotEqual(one, two)
+        finally:
+            f.close()
+
+    def test_the_research_wiki_is_the_material_before_facts_md(self):
+        f = Folder(**{"FACTS.md": "F1 old dossier\n"})
+        (f.path / "research" / "wiki").mkdir(parents=True)
+        (f.path / "research/wiki/index.md").write_text("# Research wiki\n")
+        (f.path / "research/wiki/hall-prices.md").write_text("- F1 price: 80 zł\n")
+        try:
+            mat = jg._material(f.doc())
+            self.assertNotIn("FACTS.md", mat)
+            self.assertLess(mat.index("index.md"), mat.index("hall-prices.md"))
+            one = [r.id for r in jg.plan_requests(f.doc(), 1) if r.gate == "section-has-material"]
+            (f.path / "research/wiki/hall-prices.md").write_text("- F1 price: 90 zł\n")
             two = [r.id for r in jg.plan_requests(f.doc(), 1) if r.gate == "section-has-material"]
             self.assertNotEqual(one, two)
         finally:
@@ -1190,6 +1211,7 @@ class Hook(unittest.TestCase):
         f = Folder(PLAN="""
             # Plan
 
+            - S0 · **Lead** · why the owner learns how the pump works · heading: none · 2 lines
             - S1 · **When the pump runs** · when the pump starts and stops · 10 lines
             - S2 · **Settings that protect the pump** · the settings worth changing · 10 lines
             """)
@@ -1293,6 +1315,8 @@ class Hook(unittest.TestCase):
 
             # Plan
 
+            - S0 · **Lead** · why the owner learns how the pump works · heading: none · 2 lines
+              - S0.e1 · paragraph · a house on a well depends on one small pump · 2 lines
             - S1 · **When the pump runs** · when the pump starts and stops · 10 lines
               - S1.e1 · paragraph · the switch starts and stops the pump; explains: pressure switch · facts: F1 · 4 lines
               - S1.e2 · figure · the path of the water · 4 lines
@@ -1379,8 +1403,8 @@ class Hook(unittest.TestCase):
             f.close()
 
     def test_judges_are_capped_per_round(self):
-        paras = "\n\n".join(f"<!-- S1.e1 -->\nFamily {k} opens a tap. It fills their glasses."
-                             for k in range(30))
+        paras = "<!-- S0.e1 -->\nEvery house on a well depends on a pump.\n\n" + "\n\n".join(
+            f"<!-- S1.e1 -->\nFamily {k} opens a tap. It fills their glasses." for k in range(30))
         gates = (FIXTURE / "GATES.md").read_text().replace("length_tolerance_pct: 20", "length_tolerance_pct: 5000")
         f = Folder(**{"TEXT.md": paras + "\n", "GATES.md": gates})
         try:
@@ -1484,7 +1508,7 @@ class Collect(unittest.TestCase):
 
 
 class Runner(unittest.TestCase):
-    """The gate runner between the writing stage and its judges: the hook asks for one runner and
+    """The gate runner between the writing stage and its judges (the author, 23.11): the hook asks for one runner and
     nothing of the judges; the runner's script hands out rounds, records verdicts and writes the report."""
 
     def test_hook_asks_for_exactly_one_runner(self):
@@ -1791,7 +1815,7 @@ class Repetition(unittest.TestCase):
 
     def test_fixture_has_one_judge(self):
         reqs = reqs_of(jg.text_requests(docs.load(FIXTURE), []), "no-repetition")
-        self.assertEqual(len(reqs), 1)  # two complete sections: only the second
+        self.assertEqual(len(reqs), 2)  # three complete sections: all but the first, the lead
 
     def test_run_is_found_and_quoted_as_a_hit(self):
         f = bakery({"S2.e2": "Our croissant **Dough Rests overnight** in a cool room too."})
@@ -1962,7 +1986,7 @@ class Truncated(unittest.TestCase):
             f.close()
 
     def test_paragraphs_only_not_lists_or_table_cells(self):
-        # List items and table cells are never checked, only paragraphs
+        # The author, 23.11: list items and table cells are never checked, only paragraphs
         f = bakery({"S2.e1": "The shop sells these breads:\n\n- rye bread\n- white bread\n- spelt bread",
                     "S2.e2": "Prices per loaf:\n\n| Bread | Price |\n|---|---|\n| Rye | 4 EUR |\n| Spelt | 5 EUR |"},
                    **{"BRIEF.md": polish_brief()})
@@ -2103,7 +2127,7 @@ class SummaryFaithful(unittest.TestCase):
 
 
 class SlopWords(unittest.TestCase):
-    """No slop words: both lists whole, the script flags, one judge per paragraph decides."""
+    """No slop words (the author, 23.11): both lists whole, the script flags, one judge per paragraph decides."""
 
     def test_lists_merged_whole(self):
         src, _ = slop_words.slop_list()
@@ -2134,7 +2158,7 @@ class SlopWords(unittest.TestCase):
 
 
 class Idiosyncrasies(unittest.TestCase):
-    """The seven idiosyncrasies of Chakrabarty et al. (CHI 2025), one judge per kind."""
+    """The seven idiosyncrasies of Chakrabarty et al. (CHI 2025), one judge per kind (the author, 21.11)."""
 
     def test_six_judges_per_element_with_an_agent_each(self):
         f = Folder(**{"TEXT.md": "<!-- S1.e1 -->\nThe tool reads the file.\n\n- one item\n- another item\n\n"
@@ -2271,16 +2295,17 @@ Prices exclude VAT.
 
 ### Pressure limits
 
-<!-- S2.2.e1 -->
+<!-- S2.2.e0 -->
 A team chooses how it pays for the service.
 
+<!-- S2.2.e1 -->
 - **Monthly:** the team pays each month and can stop at any time.
 - **Yearly:** the team pays once a year at a lower price.
 """
 
 
 class TablesAndTiles(unittest.TestCase):
-    """Tables and tiles (library «Tables and blocks»): tiles are a list under a `tiles` plan element."""
+    """Tables and tiles (library «Tables and blocks», the author, 21.11): tiles are a list under a `tiles` plan element."""
 
     def folder(self, text: str = TILES_TEXT, kind: bool = True) -> Folder:
         plan = (FIXTURE / "PLAN.md").read_text()
@@ -2456,8 +2481,8 @@ class TablesAndTiles(unittest.TestCase):
             self.assertIn("A team chooses how it pays", by["tiles-choice"][0].input)
             hidden = {r.unit.split(" at ")[0]: r.input for r in by["no-hidden-fact"]}
             self.assertEqual(sorted(hidden), ["table", "tiles"])
-            self.assertIn("Prices exclude VAT.", hidden["table"])
-            self.assertIn("(none: nothing follows it", hidden["tiles"])
+            self.assertIn("| Basic | 5 EUR | 3 |", hidden["table"])
+            self.assertNotIn("Prices exclude VAT.", hidden["table"])     # a note under a block: element-own-form's
             ext = {r.unit.split(" at ")[0]: r.input for r in by["external-items"]}
             self.assertEqual(sorted(ext), ["table", "tiles"])
             self.assertIn("| Basic | 5 EUR | 3 |", ext["table"])
@@ -2778,7 +2803,7 @@ NEEDS_UV = unittest.skipUnless(figure_files._which("uv"), "the margin is measure
 
 
 class ScreenshotMargin(unittest.TestCase):
-    """screenshot-margin: every screenshot keeps a band of background on every side; a script measures
+    """screenshot-margin (the author, 23.11): every screenshot keeps a band of background on every side; a script measures
     it, a judge looks where a side is too thin."""
 
     def gate(self, f: Folder, name: str, data: bytes) -> list[str]:
@@ -3032,11 +3057,11 @@ class PlanElementsWritten(unittest.TestCase):
         self.assertIn("S1.e3", fs[0].why)
 
     def test_mid_writing_is_not_a_failure(self):
-        # the writer has written S1.e1..S1.e3 so far: S2.1.e1 and S2.2.e1 are not written yet, not missing
+        # the writer has written S0.e1..S1.e3 so far: the four elements of S2 are not written yet, not missing
         fs, notes = self.fails(up_to(FULL_TEXT, "S1.e3"))
         self.assertEqual(fs, [])
         self.assertEqual(len(notes), 1)
-        self.assertIn("2 elements of PLAN.md not written yet (next: S2.1.e1)", notes[0])
+        self.assertIn("4 elements of PLAN.md not written yet (next: S2.0.e1)", notes[0])
 
     def test_complete_text_has_no_note(self):
         fs, notes = self.fails(FULL_TEXT)
@@ -3315,7 +3340,7 @@ class FinalGatesMore(unittest.TestCase):
             (f.path / ".gates").mkdir()
             (f.path / ".gates" / "verdicts.json").write_text(json.dumps({i: {"verdict": "PASSED"} for i in ids}))
             ctx = hook_ctx(f.path / "TEXT.md")  # the fixture has no external link: the subprocess opens nothing
-            self.assertIn("The text is NOT done: 2 elements of PLAN.md not written yet (next: S2.1.e1)", ctx)
+            self.assertIn("The text is NOT done: 4 elements of PLAN.md not written yet (next: S2.0.e1)", ctx)
             last = json.loads((f.path / ".gates" / "last_run.json").read_text())
             self.assertIn("text not complete", last["status"])
         finally:

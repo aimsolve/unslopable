@@ -2,9 +2,11 @@
 
 Events: every kept version of every file of the document (gates/lib/history.py) with its word diff from the file's
 version before, and, for TEXT.md and PLAN.md, the elements and plan levels it changed (an attempt of the plan belongs
-to its level) with their own diffs; the script gate failures of a write; every verdict of a gate judge,
+to its level, the author, 25.11) with their own diffs; the script gate failures of a write; every verdict of a gate judge,
 at the time it was recorded, a complaint (NOT PASSED) with its text. A complaint stays in the timeline when a later
-verdict passes the same place. A kept version also carries `why`, what drove it, from the Claude Code session that
+verdict passes the same place. Every question a session asked (AskUserQuestion) with its answer, and every reply the
+author typed back (an approval of the brief, the terms or a plan level), from the session transcripts. A kept version
+also carries `why`, what drove it, from the Claude Code session that
 wrote it (viewer/reasons.py): the script gates' answer on the file's version before and the model's own words.
 
 A document made before its versions were kept is rebuilt from what is on disk, each rebuilt event marked
@@ -83,7 +85,7 @@ def text_headings(text: str) -> dict[str, str]:
 
 def plan_versions(text: str) -> dict[str, str]:
     """level key -> that level of this version of PLAN.md, its items as its judges see them. An attempt of the plan
-    belongs to a level: a write that changed a level is that level's attempt."""
+    belongs to a level (the author, 25.11): a write that changed a level is that level's attempt."""
     plans, _ = docs.read_plan(text)
     return {f"plan:level:{name}": docs.level_text(plans[lvl]).rstrip("\n")
             for lvl, name in docs.LEVELS.items() if plans.get(lvl)}
@@ -339,6 +341,10 @@ def read_timeline(folder: Path) -> dict:
     for e in events:
         if e["id"].startswith("w:"):
             e["why"] = drove.get(int(e["id"][2:])) if e["id"][2:].isdigit() else None
+    try:
+        events += _ask_events(folder, writes, units, {m[0] for m in meta_of.values() if m[0]})
+    except Exception:  # noqa: BLE001
+        pass
     missing += [{"file": rel, "what": why} for rel, why in sorted(history.skipped(folder).items())]
     for jid, v in verdicts.items():
         gate, u, side, rel = meta_of[jid]
@@ -364,6 +370,28 @@ def read_timeline(folder: Path) -> dict:
             "files": [{"file": f, "versions": n} for f, n in sorted(files.items())],
             "units": units, "gates": sorted({m[0] for m in meta_of.values() if m[0]}),
             "events": events, "missing": missing}
+
+
+def _ask_events(folder: Path, writes: list[dict], units: list[dict], gates: set) -> list[dict]:
+    """The questions the document's sessions asked and the author's replies (reasons.asks), as events: each names the
+    units and gates its words name, so the filters find it next to the versions it led to."""
+    since = min((_secs(w.get("time", "")) for w in writes), default=60.0) - 60
+    ids = {u["id"]: [u2["key"] for u2 in units if u2["id"] == u["id"]] for u in units if u["id"]}
+    out = []
+    for k, a in enumerate(reasons.asks(folder, max(since, 0.0))):
+        words = " ".join([a.get("reply") or "", a.get("shown") or ""] + [
+            " ".join([q["question"], q["answer"] or ""] + [o["label"] + " " + o["description"] for o in q["options"]])
+            for q in a.get("questions") or []])
+        found = [key for t in dict.fromkeys(_TOKEN.findall(words)) for key in ids.get(t.rstrip(".:"), [])]
+        out.append({"id": f"q:{a['session']}:{k}", "kind": "ask", "ask": a["kind"],
+                    "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(a["time"])), "file": "",
+                    "stage": a.get("stage") or "", "session": a["session"], "questions": a.get("questions") or [],
+                    "result": a.get("result"), "shown": a.get("shown") or "", "reply": a.get("reply") or "",
+                    "units": list(dict.fromkeys(found)),
+                    "gates": sorted(g for g in gates if re.search(rf"(?<![\w-]){re.escape(g)}(?![\w-])", words)),
+                    "files": sorted(f for f in (PLAN, TEXT, "BRIEF.md", "TERMS.md", "GATES.md") if f in words),
+                    "reconstructed": False})
+    return out
 
 
 def _current(writes, due, verdicts, ids, meta_of, targets_of, level_of) -> set:

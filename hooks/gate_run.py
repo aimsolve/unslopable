@@ -8,7 +8,7 @@ run)»). On PLAN.md it gates every level from the sections down to the deepest l
 for levels not approved as they stand. The hook runs the script gates itself. When they fail, it hands the failures
 to the chat that wrote the file and stops there. When they pass, it writes one input file per judge into the
 document's `.gates/inputs/` (indexed in `.gates/requests.json`) and the run into `.gates/due.json`: every judge of
-the run and the ones due now. It never lists the judges to the chat (their inputs and answers would fill
+the run and the ones due now. It never lists the judges to the chat (the author, 23.11: their inputs and answers would fill
 the writer's context). It tells the chat to start ONE subagent, the gate runner (`agents/gate-runner.md`), with the
 folder, the file and `collect_judges.py`. A hook cannot start a subagent, so the chat does. The runner starts every
 due judge itself, in rounds, records their verdicts and writes `.gates/report-<file>.md`; its whole answer is one
@@ -115,18 +115,26 @@ def write_inputs(gstate, state: Path, reqs, gated: Path) -> None:
         {r.id: {"gate": r.gate, "unit": r.unit, "agent": r.agent, "file": str(gated)} for r in reqs}))
 
 
-def write_due(gstate, state: Path, name: str, reqs, due) -> None:
-    """The run on `name` for the gate runner: every judge of the run (for its report) and the ones due now. A new
-    run gives each due judge its tries again (collect_judges.TRIES)."""
+def write_due(gstate, state: Path, name: str, reqs, due, config: dict) -> None:
+    """The run on `name` for the gate runner: every judge of the run (for its report), the ones due now, and how the
+    runner starts them (GATES.md `judges`, `judge_model`: judge_settings.run_settings). A new run gives each due
+    judge its tries again (collect_judges.TRIES)."""
+    from judge_settings import run_settings
+    settings = run_settings(config)
     gstate.update(state / "due.json", lambda d: d.__setitem__(name, {
-        "time": time.strftime("%Y-%m-%d %H:%M:%S"), "all": [r.id for r in reqs], "due": [r.id for r in due]}))
+        "time": time.strftime("%Y-%m-%d %H:%M:%S"), "all": [r.id for r in reqs], "due": [r.id for r in due],
+        **({"settings": settings} if settings else {})}))
     gstate.update(state / "runner.json", lambda d: [d.pop(r.id, None) for r in due])
 
 
-def runner_step(folder: Path, name: str, n: int) -> str:
-    """The one agent the writing stage starts: it runs the due judges and answers with one line."""
+def runner_step(folder: Path, name: str, n: int, config: dict | None = None) -> str:
+    """The one agent the writing stage starts: it runs the due judges and answers with one line; started with the
+    model of GATES.md `runner_model` when the document's config has it, else with the session's own."""
+    from judge_settings import model_part, setting
+    model = setting(config or {}, "runner_model")
     return (f"Judges due now: {n}.\nSTART ONE AGENT NOW, the gate runner: Agent tool, subagent_type "
-            "\"unslopable:gate-runner\", description \"gate runner\", prompt exactly these three lines:\n"
+            f"\"unslopable:gate-runner\"{model_part(model)}, description \"gate runner\", prompt exactly these three "
+            "lines:\n"
             f"   folder: {folder}\n   file: {name}\n   script: {COLLECT}\n"
             "It starts every due judge and records the verdicts; nothing of the judges comes to you. Its answer is one "
             "line: `PASSED`, or `NOT PASSED — N places, details in <report file>`. If the Agent result gives an "
@@ -142,7 +150,7 @@ def report_step(what: str) -> str:
 
 
 def approval_step(gstate, JudgeRequest, doc, level: int, state: Path) -> str:
-    # The plan-approval judge (autonomous mode) is set aside for now: the author approves every level.
+    # The plan-approval judge (autonomous mode) is set aside for now (the author, 22.11): the author approves every level.
     from docs import LEVELS, PLAN_FILE
     name = LEVELS[level]
     before = "the next level is written" if level < 3 else "the text is written"
@@ -244,7 +252,8 @@ def main() -> None:
         fails += gate_figure_steps(doc)
         from common import gates_off  # a switched-off gate does no work: its finder is not run either
         off = gates_off(doc)
-        cohesion = gate_cohesion(doc, notices) if not fails and "fact-soup" not in off else {}
+        cohesion = gate_cohesion(doc, notices) \
+            if not fails and {"fact-soup", "inline-list", "overloaded-paragraph"} - set(off) else {}
         truncated = gate_truncated(doc, notices) if not fails and "no-truncated" not in off else {}
         tense = gate_tense(doc, notices) if not fails and "tense-shift" not in off else {}
         stage = "the writer"
@@ -274,6 +283,9 @@ def main() -> None:
     more_fails, project_reqs = project_gates(doc, name, JudgeRequest)
     fails += more_fails
     custom_reqs += project_reqs
+    from judge_settings import held_back  # `project_judges: at_end`: they wait for the whole text
+    custom_reqs, waiting = held_back(doc, kind, custom_reqs)
+    notices += [waiting] if waiting else []
     from common import drop_off  # the gates GATES.md `gates_off` switches off report nothing and start no judge
     fails = drop_off(doc, fails, kind)
 
@@ -316,12 +328,12 @@ def main() -> None:
         (standing if v and v.get("verdict") == "NOT PASSED" else new).append(r)
     if new or standing:
         write_inputs(gstate, state, new, folder / name)
-        write_due(gstate, state, name, reqs, new)
+        write_due(gstate, state, name, reqs, new, doc.config)
     parts.append(f"Script gates passed. Judge gates: {len(reqs)} in all, "
                  f"{len(reqs) - len(new) - len(standing)} passed earlier with the same input"
                  + (f", {len(standing)} not passed with the same input" if standing else "") + ".\n")
     if new:
-        parts.append(runner_step(folder, name, len(new)))
+        parts.append(runner_step(folder, name, len(new), doc.config))
     elif standing:  # nothing to run: the report of the judges' last answers is written here
         import collect_judges
         parts.append(f"JUDGE GATES — {collect_judges.report(folder, name)} (the input of these judges did not "
@@ -355,12 +367,12 @@ def main() -> None:
 
 # ---------------------------------------------------------------- the research's fact base
 
-RESEARCH_CHANGES = ("fetch", "save", "add", "remove", "merge", "merge-attribute", "gap", "finish")
+RESEARCH_CHANGES = ("fetch", "save", "add", "remove", "merge", "merge-attribute", "gap", "topic", "place", "finish")
 
 
 def research_folders(data: dict) -> list[Path]:
     """The document folders whose fact base this call changed: a Bash command that runs `research.py <change>
-    <folder>`, or a Write/Edit of `<folder>/research/facts.json` or `<folder>/FACTS.md`; only folders with a
+    <folder>`, or a Write/Edit of `<folder>/research/facts.json` or a page of `<folder>/research/wiki/`; only folders with a
     BRIEF.md."""
     tool_input = data.get("tool_input") or {}
     cwd = data.get("cwd") or os.getcwd()
@@ -370,17 +382,17 @@ def research_folders(data: dict) -> list[Path]:
         for m in re.finditer(r"research\.py[\"']?\s+([\w-]+)\s+(\"[^\"]+\"|'[^']+'|\S+)", cmd):
             if m.group(1) in RESEARCH_CHANGES:
                 found.append(os.path.expandvars(os.path.expanduser(m.group(2).strip("\"'"))))
-        # a command that writes the base or the dossier some other way (python, sed, a redirection)
+        # a command that writes the base or the wiki some other way (python, sed, a redirection)
         if re.search(r">|\b(?:tee|sed|python3?|jq|mv|cp|perl|rm)\b", cmd):
-            for m in re.finditer(r"([^\s\"'<>|;&]*?)/?(?:research/facts\.json|FACTS\.md)\b", cmd):
+            for m in re.finditer(r"([^\s\"'<>|;&]*?)/?research/(?:facts\.json|wiki/[\w.-]*)", cmd):
                 found.append(os.path.expandvars(os.path.expanduser(m.group(1) or ".")))
         found = [os.path.join(cwd, f) for f in found]
     elif data.get("tool_name") in ("Write", "Edit", "MultiEdit") and tool_input.get("file_path"):
         p = Path(os.path.expanduser(tool_input["file_path"]))
         if p.name == "facts.json" and p.parent.name == "research":
             found.append(str(p.parent.parent))
-        elif p.name == "FACTS.md":
-            found.append(str(p.parent))
+        elif p.parent.name == "wiki" and p.parent.parent.name == "research":
+            found.append(str(p.parent.parent.parent))
     out = []
     for f in found:
         folder = Path(os.path.realpath(f))
@@ -390,7 +402,7 @@ def research_folders(data: dict) -> list[Path]:
 
 
 def research_main(data: dict) -> bool:
-    """The gates of the fact base (fact-quoted, sources-conflict) on every change of it. Silent when they pass: the
+    """The gates of the fact base (fact-quoted, sources-conflict, wiki-placed, case-anchored) on every change of it. Silent when they pass: the
     readers add facts many times and `add` already answers each one. True when this call is handled here."""
     folders = research_folders(data)
     if not folders:
@@ -398,10 +410,13 @@ def research_main(data: dict) -> bool:
     gate_paths()
     from fact_quoted import gate_fact_quoted
     from sources_conflict import gate_sources_conflict
+    from wiki_placed import gate_wiki_placed
+    from case_anchored import gate_case_anchored
     reports = []
     for folder in folders:
         # not through GATES.md `gates_off`: a document cannot let an unchecked fact into its base
-        fails = gate_fact_quoted(folder) + gate_sources_conflict(folder)
+        fails = (gate_fact_quoted(folder) + gate_sources_conflict(folder) + gate_case_anchored(folder)
+                 + gate_wiki_placed(folder))
         if fails:
             reports.append(f"unslopable gates on the fact base of {folder} — SCRIPT GATES NOT PASSED ({len(fails)}):\n"
                            + "".join(f"{k}. {f.line()}\n" for k, f in enumerate(fails[:MAX_LIST], 1))
@@ -508,12 +523,12 @@ def figure_report(gstate, folder: Path, rels: list) -> tuple[str, set]:
     for r in new:  # each request records the figure it is about
         write_inputs(gstate, state, [r], file_of[r.id])
     if new or standing:
-        write_due(gstate, state, names, reqs, new)
+        write_due(gstate, state, names, reqs, new, doc.config)
     parts.append(f"Script gates passed. Judge gates: {len(reqs)} in all, "
                  f"{len(reqs) - len(new) - len(standing)} passed earlier with the same input"
                  + (f", {len(standing)} not passed with the same input" if standing else "") + ".\n")
     if new:
-        parts.append(runner_step(folder, names, len(new)))
+        parts.append(runner_step(folder, names, len(new), doc.config))
     elif standing:
         import collect_judges
         parts.append(f"JUDGE GATES — {collect_judges.report(folder, names)} (the input of these judges did not "

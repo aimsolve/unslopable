@@ -27,6 +27,7 @@ from no_document_talk import document_talk_hits
 from no_hedging import hedge_hits
 from no_number_reference import number_reference_hits
 from no_repetition import repeat_hits
+from overloaded_paragraph import overloaded
 from slop_words import slop_hits
 from table_flat import flat_candidates
 from term_order import term_order_candidates
@@ -72,10 +73,14 @@ def plan_input(doc: Doc, level: int) -> str:
 
 
 def _material(doc: Doc) -> str:
-    """Where the document's material is: FACTS.md, else the files under sources/ (provisional, README)."""
+    """Where the document's material is: the research wiki (its index, then its topic pages), else the dossier
+    FACTS.md of a document researched before the wiki, else the files under sources/ (provisional, README)."""
+    wiki = doc.folder / "research" / "wiki"
     facts = doc.folder / "FACTS.md"
     src = doc.folder / "sources"
-    if facts.exists():
+    if (wiki / "index.md").exists():
+        files = [wiki / "index.md"] + sorted(p for p in wiki.glob("*.md") if p.name != "index.md")
+    elif facts.exists():
         files = [facts]
     else:
         files = sorted(p for p in src.rglob("*") if p.is_file()) if src.is_dir() else []
@@ -96,7 +101,7 @@ def _material(doc: Doc) -> str:
         return "".join(f"- {p} (sha1 {hashlib.sha1(p.read_bytes()).hexdigest()[:12]})\n" for p in files) + \
             "".join(f"- {u} (online; read it there)\n" for u in urls)
     if not files:
-        return "(none: the document folder has no FACTS.md and no files under sources/)\n"
+        return "(none: the document folder has no research wiki, no FACTS.md and no files under sources/)\n"
     # the content hash makes a changed material file a new input, so its judge runs again
     return "".join(f"- {p} (sha1 {hashlib.sha1(p.read_bytes()).hexdigest()[:12]})\n" for p in files)
 
@@ -114,10 +119,11 @@ def plan_requests(doc: Doc, level: int) -> list[JudgeRequest]:
         out.append(JudgeRequest("section-has-material", unit,
                                 both + "\n## The document's material (read these files)\n\n" + _material(doc)))
         out.append(JudgeRequest("one-topic", unit, both))
-        rows = doc.plans.get(level, [])
+        rows = [r for r in doc.plans.get(level, []) if not r.get("heading_none")]  # no heading in the text
         heads = "".join(f"- {r.id}: {plain(r.get('heading'))}\n" for r in rows)
-        out.append(JudgeRequest("heading-no-listicle", f"{unit}, headings",
-                                f"## Headings of the {LEVELS[level]} (working titles)\n\n{heads}"))
+        if rows:
+            out.append(JudgeRequest("heading-no-listicle", f"{unit}, headings",
+                                    f"## Headings of the {LEVELS[level]} (working titles)\n\n{heads}"))
         for r in rows:
             out.append(JudgeRequest("heading-names-topic", f"{PLAN_FILE} {r.id}",
                                     f"## Heading\n\n{plain(r.get('heading'))}\n\n"
@@ -175,11 +181,20 @@ def sections(doc: Doc) -> list[tuple[str, list[int]]]:
     return [(r.id, by[r.id]) for r in doc.plans.get(1, []) if r.id in by]
 
 
+def _written(doc: Doc, els: list[str]) -> bool:
+    """There are such plan elements, and every one has text."""
+    have = {b.element for b in doc.text.blocks} if doc.text else set()
+    return bool(els) and all(e in have for e in els)
+
+
 def complete(doc: Doc, sid: str) -> bool:
     """Every plan element of the section has text."""
-    have = {b.element for b in doc.text.blocks}
-    els = [r.id for r in doc.plans.get(3, []) if doc.section_of(r.id) == sid]
-    return bool(els) and all(e in have for e in els)
+    return _written(doc, [r.id for r in doc.plans.get(3, []) if doc.section_of(r.id) == sid])
+
+
+def text_complete(doc: Doc) -> bool:
+    """Every element of the plan's last level has text."""
+    return _written(doc, [r.id for r in doc.plans.get(3, [])])
 
 
 def section_text(doc: Doc, sid: str, idx: list[int], upto: int | None = None) -> str:
@@ -214,6 +229,17 @@ def enumerations(b: Block, coh: dict) -> str:
         k = e.get("s", 0)
         sent = b.sentences[k] if k < len(b.sentences) else ""
         out.append(f"- sentence {k + 1} «{sent}»: items " + ", ".join(f"«{x}»" for x in e.get("items", [])) + "\n")
+    return "".join(out)
+
+
+def things_list(b: Block, coh: dict, m: dict) -> str:
+    """The things the parse found, by the sentence that names each first, and the count per line."""
+    out = []
+    for k, sent in enumerate(b.sentences):
+        new = [t["text"] for t in coh.get("things", []) if t.get("s") == k]
+        out.append(f"{k + 1}. «{sent}»\n   first named here: " + (", ".join(f"«{x}»" for x in new) or "nothing new")
+                   + "\n")
+    out.append(f"\n{len(m['things'])} things in about {m['lines']} printed lines: {m['per_line']} a line.\n")
     return "".join(out)
 
 
@@ -324,6 +350,14 @@ def text_requests(doc: Doc, compound_candidates: list[tuple[Unit, str, dict]],
                                     f"## The block before\n\n{_block_text(blocks[prev])}\n\n"
                                     f"## The paragraph checked\n\n{_block_text(b)}\n"))
 
+    # too many separate things for the paragraph's length: one judge per paragraph the count flagged
+    reader = _brief(doc, "reader", "Who reads the document")
+    for i, m in overloaded(doc, cohesion or {}):
+        b = blocks[i]
+        out.append(JudgeRequest("overloaded-paragraph", f"{b.kind} at TEXT.md line {b.line_no} ({b.element})",
+                                f"{reader}\n## Paragraph\n\n{_block_text(b)}\n\n"
+                                f"## The things it names, by the parse\n\n{things_list(b, cohesion[i], m)}"))
+
     # every list or table is led in: one judge per list or table that has a paragraph right before it
     for i, prev in list_lead_ins(doc):
         if prev is None:
@@ -400,7 +434,12 @@ def _excerpt(b: Block, end: bool) -> tuple[str, str]:
     what = block_name(b) if b.kind != "paragraph" else "paragraph"
     if b.kind == "figure":
         m = _FIGURE_LINE.search(b.text)
-        return "figure, its caption", f"«{m.group(1).strip()}» ({m.group(2)})" if m else _block_text(b)
+        if not m:
+            return "figure", _block_text(b)
+        shows = f"what it shows (alt text): «{m.group(1).strip()}» ({m.group(2)})"
+        if b.caption:
+            return "figure, its caption and what it shows", f"caption under it: «{b.caption}»; {shows}"
+        return "figure (no caption), what it shows", shows
     sents = b.sentences
     if sents:
         if len(sents) <= 3:
@@ -597,17 +636,6 @@ def _paragraph_before(doc: Doc, i: int) -> str:
     return _block_text(doc.text.blocks[prev]) if prev is not None else "(none: no paragraph stands right before it)"
 
 
-def _notes_after(doc: Doc, i: int) -> str:
-    """The paragraphs right after block i under the same element marker: a note under a table or tiles."""
-    blocks = doc.text.blocks
-    out = []
-    for b in blocks[i + 1:]:
-        if b.element != blocks[i].element or b.kind != "paragraph":
-            break
-        out.append(_block_text(b))
-    return "\n\n".join(out) if out else "(none: nothing follows it under the same element)"
-
-
 def external_items_request(doc: Doc, i: int, unit: str) -> JudgeRequest:
     """Items from an outside source: every code or name of someone else's list that the block names is
     in TERMS.md, and its mark is met — `explain`: explained here or before; `link`: its gist and a link. The judge
@@ -663,7 +691,5 @@ def table_requests(doc: Doc) -> list[JudgeRequest]:
             what = "the tiles (one list item per tile: its title in bold, then its body)" if b.kind == "tiles" \
                 else "the table (its first row is the header)"
             out.append(JudgeRequest("no-hidden-fact", unit(b),
-                                    f"## {what[0].upper() + what[1:]}\n\n{_block_text(b)}\n\n"
-                                    f"## What follows it under the same element (a note, if any)\n\n"
-                                    f"{_notes_after(doc, i)}\n"))
+                                    f"## {what[0].upper() + what[1:]}\n\n{_block_text(b)}\n"))
     return out

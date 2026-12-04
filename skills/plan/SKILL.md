@@ -14,7 +14,7 @@ You write the plan of one document. You never write the document's text.
 
 ## Read first
 - `BRIEF.md`: the document's constitution. Every decision answers to it.
-- The material: the folders and web addresses `MATERIAL.md` names (or, when there was research, `FACTS.md` — the dossier: every fact with its number, what was left out and what was not found — and `research/` with each fact's quote and the saved pages) — the author's base and any folder of screenshots or images. Online material you read at its URL. Read what the plan needs, not all. A screenshot goes into the plan as a `screenshot` element
+- The material: the folders and web addresses `MATERIAL.md` names (or, when there was research, the wiki `research/wiki/` — `index.md` and one page per topic: every fact with its number, the examples under the general fact they illustrate, what was left out and what was not found — and `research/` with each fact's quote and the saved pages) — the author's base and any folder of screenshots or images. Online material you read at its URL. Read what the plan needs, not all. A screenshot goes into the plan as a `screenshot` element
   naming its file; the writer uses no image the plan does not name. Where the element says how to crop the
   screenshot, the crop keeps an even margin of background around the content on every side and cuts no content
   at an edge: «the panel with an even band of the window around it», never «cropped to the panel's border». A
@@ -72,18 +72,30 @@ file is a plan item.
 ```markdown
 # Plan
 
+- S0 · **Lead** · a house pump that runs dry breaks · heading: none · 3 lines
+  - S0.e1 · paragraph · a pump that runs without water burns out, and two habits prevent it · 3 lines
 - S1 · **Water from the well** · how the pump fills the tank · 10 lines
   - S1.e1 · paragraph · the pump lifts water only while the well holds enough · facts: F1 · 4 lines
   - S1.e2 · diagram · the well, the pump and the tank; the pump draws water from the well; the pump sends it to the tank · 4 lines
   - S1.e3 · callout · a timer protects the pump better than a bigger motor · 2 lines
-- S2 · **The first start** · what the owner does before the first run · 6 lines
+- S2 · **The first start** · what the owner does before the first run · 8 lines
+  - S2.0 · **Intro** · the first start needs a full pump · heading: none · 2 lines
+    - S2.0.e1 · paragraph · a new pump is empty, so it is filled before it is switched on · 2 lines
   - S2.1 · **Priming** · filling the pump before it runs · 6 lines
-    - S2.1.e1 · steps vertical · open the cap; fill the pump body with water; close the cap; switch the pump on · facts: F3 · 6 lines
+    - S2.1.e1 · paragraph · priming fills the pump body by hand, in four moves · 1 line
+    - S2.1.e2 · steps vertical · open the cap; fill the pump body with water; close the cap; switch the pump on · facts: F3 · 5 lines
 ```
 
 1. Sections, the top items: `id · **heading** · what it covers · N lines`. The heading is in bold.
+   The document opens with a paragraph, the lead, before any heading: the first section is the lead, marked with
+   a field before its size, `S0 · **Lead** · what the lead says · heading: none · 4 lines`. The writer writes no
+   heading for it; its heading here is only a working label. The lead has no subsections.
 2. Subsections, under a section: the same fields. A section with subsections is fully divided: text before its
-   first subsection gets a subsection of its own. A section may have none.
+   first subsection gets a subsection of its own. A section may have none. Right under a section's heading comes a
+   paragraph that opens the section, never a subsection's heading: so a section with subsections opens with an
+   intro subsection, its first, marked `heading: none` (`S2.0 · **Intro** · what it opens with · heading: none ·
+   3 lines`), which the writer writes under the section's heading with no heading of its own. `heading: none` marks
+   only the lead and these intro subsections.
    The text is gated for its seams: the end of each subsection must lead to the next subsection's heading. A
    section whose subsections are a set of equal, unrelated cases — one subsection per option, per side or per case,
    none of which leads to the next, such as one subsection for each of four ways to water a garden — is marked with
@@ -91,7 +103,12 @@ file is a plan item.
    12 lines`. The seams between its subsections are then not gated. Use the mark only for such a set; subsections
    that build on each other, or a story told in steps, never get it. Set it on the section when you write the
    sections, if you already know; if the subsections show it, set it then, and the sections need approval again.
-3. Elements, under a subsection or under a section with no subsections: `id · kind · what it says · facts: … ·
+3. Elements, under a subsection or under a section with no subsections. The first element under every section
+   and subsection, the lead and the intros included, is a `paragraph` that opens it: never a list, a table, tiles,
+   a figure, a FAQ or another block right after a heading. A list, a table, tiles, a yes/no block or steps is led in
+   by the `paragraph` element right before it: when one follows another element, put a `paragraph` element between
+   them whose last sentence says what the block holds and why. The writer writes nothing under a block's own marker
+   but the block, so any prose around it is a `paragraph` element of the plan. Each element: `id · kind · what it says · facts: … ·
    N lines`. `kind` is the element's name in the element library (`paragraph`, `bulleted_list`, `table`, `steps`,
    `chart`, …); `steps` carries its form, `steps vertical` or `steps horizontal`, which you pick for the place. An
    element the library does not have may be used when the content calls for it: name its kind in a word or two and
@@ -140,7 +157,12 @@ Add each level to `PLAN.md` in one pass. Add the next level only after the autho
 - A section only where the material has something for it. One topic per section. Each fact in one place.
 - The material may hold more than this document needs: the research gathers every fact that bears on the brief's
   goals and chooses nothing. Take what this reader needs for the brief's goals, by the brief's Reader and Need;
-  leave the rest out. Nothing `FACTS.md` lists under «Not found» gets an element.
+  leave the rest out. Nothing the wiki's index lists under «Not found» gets an element.
+- A wiki line marked «example: <place>, <city>» is a fact about one place, organization or event, not general
+  knowledge. An element that uses it says so in what it says, with the English word «example» whatever the document's
+  language, as an example and with its city when the wiki gives
+  one («… with Ośrodek Wierzba in Kraków as an example …»); a question the wiki answers only with examples («Examples only») gets no
+  general claim.
 - Nothing the brief puts out of scope.
 - No compound sentence in any field: two main clauses with different subjects joined by a comma, «and», «but», «or»,
   «so», a semicolon or a dash. Split it, or make one clause subordinate. The author has to read the plan at a glance.
@@ -157,18 +179,28 @@ Add each level to `PLAN.md` in one pass. Add the next level only after the autho
   it, not by force: an enumeration becomes a list, a comparison a table, a process the reader follows steps, a
   does-and-does-not a yes/no block, the number a point rests on a stat, a section's conclusion a callout. A gate
   checks this level against the rule.
+- A `paragraph` element holds at least `paragraph_min_sentences` sentences (GATES.md, 2 when absent): never a
+  thought of one sentence. Give it what to say for them in its third field and its facts, and a size with room for
+  them: at least minimum × `sentence_max_words` / 3 / `words_per_line` lines, rounded up (with 2, 20 and 10: 2
+  lines). A thought too small for that joins the paragraph next to it. A gate checks this level against the rule.
 - The key conclusion of a section goes into a `callout`: the one point the reader should take from the section if
   they read nothing else. Not every section needs one. A callout says what the facts above it mean for the reader,
   so its `facts:` stays empty.
 - What a thing does and what it does not do, set side by side, is a `yes_no` element, not two paragraphs. Use it only
-  when both sides have items; a thing with only limits is a list. Its lines include the one-sentence lead-in the
-  writer puts above the block.
+  when both sides have items; a thing with only limits is a list. Its lead-in is the `paragraph` element right
+  before it.
 - A tile's body is at most 2 lines. When a tile does not fit, you decide: shorten it, or move the explanation into
   the text next to the tiles (a paragraph element before or after them) and keep the tile short. The gate only
   reports the tile.
 - Headings name the topic and do not answer it: no counts, listicle nouns or advice, no colon or dash.
 - Sizes in lines. Each level adds up to the level above; level 1 adds up to the brief's length. Length is set here,
   never by cutting text later. Work out element sizes with the author.
+- Sizes in words. With `size_unit: words` in GATES.md every size is `N words` instead of `N lines` (`S1.e1 ·
+  paragraph · … · 40 words`), counted as the gate counts them: every word of a paragraph, of each list item, each
+  FAQ question and answer, each table cell, a tile's body; figures 0 words. Then a paragraph's minimum is minimum ×
+  `sentence_max_words` / 3 words, plain text in a row is held to `plain_text_max_words` (100 when absent), a tile's
+  body to `tile_max_words` (12 when absent), and level 1 adds up to `total_words`. A size in the other unit fails
+  the plan-length gate.
 
 ## After writing a level
 - A hook runs the level's gates. When judges are due, it asks you to start one agent, the gate runner: start it as

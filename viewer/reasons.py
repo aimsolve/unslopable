@@ -9,7 +9,8 @@ its own folder and of the folders above it (a session started higher up writes i
 `reasons(folder, writes)` gives, for each kept version (history.writes), the write call that made it — matched by the
 content it left in the file, else by time — and from that call's session: the script gate failures the hook reported
 on the previous write of the same file (`gates`, the hook's whole text in `gates_text`) and the model's text since
-the previous write of any file of the document (`said`).
+the previous write of any file of the document (`said`). `asks(folder)` gives the questions the sessions asked and the
+author's replies, with their answers.
 """
 from __future__ import annotations
 
@@ -27,6 +28,9 @@ _NUMBER = re.compile(r"^\s*\d+\.\s+")
 _HOOK_HEAD = "unslopable gates on "
 _SLACK = 2.0  # seconds around a write call within which its file's mtime may fall
 SAID_MAX = 5  # the model's last texts kept for a version (a session's first write would carry all it said before)
+SHOWN_MAX = 1500  # characters of what the author was shown before a reply (its end, where the question is)
+_NOT_A_REPLY = ("Base directory for this skill", "The sessions you started", "<", "Caveat:", "[")
+_STAGE = re.compile(r"unslopable:([\w-]+)")
 _CACHE: dict = {}  # transcript path -> ((mtime_ns, size, folder), calls)
 
 
@@ -110,6 +114,8 @@ def _calls(path: Path, folder: str) -> list[dict]:
         return hit[1]
     calls: list[dict] = []
     by_id: dict[str, dict] = {}
+    asked: dict[str, dict] = {}  # AskUserQuestion call id -> its entry
+    stage, first, shown = "", True, ""
     base = folder.rstrip("/") + "/"
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -129,12 +135,33 @@ def _calls(path: Path, folder: str) -> list[dict]:
         kind, ts = r.get("type"), r.get("timestamp") or ""
         msg = r.get("message") if isinstance(r.get("message"), dict) else {}
         content = msg.get("content") if isinstance(msg.get("content"), list) else []
+        if kind == "user" and not r.get("isMeta"):
+            typed = msg.get("content") if isinstance(msg.get("content"), str) else \
+                "\n".join(b.get("text") or "" for b in content if isinstance(b, dict) and b.get("type") == "text")
+            typed = typed.strip() if isinstance(typed, str) else ""
+            if typed and first:
+                first, stage = False, _stage(typed)
+            elif typed and not typed.startswith(_NOT_A_REPLY):
+                calls.append({"ask": {"kind": "reply", "time": _local(ts), "session": path.stem, "stage": stage,
+                                      "shown": shown[-SHOWN_MAX:], "reply": typed}})
         if kind == "assistant":
             for b in content:
                 if not isinstance(b, dict):
                     continue
                 if b.get("type") == "text" and (b.get("text") or "").strip():
                     calls.append({"said": b["text"].strip()})
+                    shown = b["text"].strip()
+                elif b.get("type") == "tool_use" and b.get("name") == "AskUserQuestion":
+                    qs = (b.get("input") or {}).get("questions") if isinstance(b.get("input"), dict) else None
+                    a = {"kind": "question", "time": _local(ts), "session": path.stem, "stage": stage,
+                         "questions": [{"question": str(q.get("question") or ""), "header": str(q.get("header") or ""),
+                                        "options": [{"label": str(o.get("label") or ""),
+                                                     "description": str(o.get("description") or "")}
+                                                    for o in q.get("options") or [] if isinstance(o, dict)],
+                                        "answer": None}
+                                       for q in qs or [] if isinstance(q, dict)], "result": None}
+                    calls.append({"ask": a})
+                    asked[b.get("id")] = a
                 elif b.get("type") == "tool_use" and b.get("name") in WRITE_TOOLS + ("Bash",):
                     ti = b.get("input") if isinstance(b.get("input"), dict) else {}
                     fp = ti.get("file_path") or ""
@@ -150,6 +177,14 @@ def _calls(path: Path, folder: str) -> list[dict]:
                     by_id[c["id"]] = c
         elif kind == "user":
             for b in content:
+                if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in asked:
+                    a = asked[b["tool_use_id"]]
+                    answers = (r.get("toolUseResult") or {}).get("answers") \
+                        if isinstance(r.get("toolUseResult"), dict) else None
+                    for q in a["questions"]:
+                        if isinstance(answers, dict) and q["question"] in answers:
+                            q["answer"] = str(answers[q["question"]])
+                    a["result"] = _text(b.get("content"))
                 if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in by_id:
                     c = by_id[b["tool_use_id"]]
                     c["end"] = _local(ts)
@@ -172,6 +207,25 @@ def _calls(path: Path, folder: str) -> list[dict]:
     return calls
 
 
+def _stage(first: str) -> str:
+    """The stage a session ran, from its first message: the plugin skill it was told to run, else the director (a
+    session that makes the whole document), else nothing known."""
+    m = _STAGE.search(first[:600])
+    if m:
+        return m.group(1)
+    return "director" if "from start to finish" in first[:300] else ""
+
+
+def asks(folder: Path, since: float = 0.0) -> list[dict]:
+    """Every question a session of the document asked (AskUserQuestion, with its options and the answer it got) and
+    every reply the author typed into a session after its first message (with the end of what the session showed
+    just before), in time order; `time` as epoch seconds."""
+    out = []
+    for t in transcripts(folder, since):
+        out += [dict(c["ask"]) for c in _calls(t, str(Path(folder).absolute())) if "ask" in c]
+    return sorted(out, key=lambda a: a["time"])
+
+
 def _stamp(t: str) -> float:
     try:
         return datetime.datetime.strptime(t, "%Y-%m-%d %H:%M:%S").timestamp()
@@ -185,6 +239,7 @@ def reasons(folder: Path, writes: list[dict]) -> dict[int, dict]:
         return {}
     since = min(_stamp(w.get("time", "")) for w in writes) - 60
     sessions = [s for s in (_calls(t, str(Path(folder).absolute())) for t in transcripts(folder, since)) if s]
+    sessions = [[c for c in s if "ask" not in c] for s in sessions]
     calls = [(s, k) for s in sessions for k, c in enumerate(s) if "tool" in c]
     if not calls:
         return {}

@@ -31,7 +31,7 @@ only what clearly does.
 
 ## The gate
 
-A table is two-dimensional: one value per cell. A cell that holds several separate items («Email,
+A table is two-dimensional: one value per cell (the author, 21.11). A cell that holds several separate items («Email,
 phone, chat, in person» as the channels of one row) hides a list; a cell that holds `label: value` pairs («Basic: 5,
 Pro: 20») hides a table. Either fails: the items become rows or columns of their own, or move out of the table. A
 cell that names one thing in several words passes («Read, then approve» as one step; a phrase with commas that is a

@@ -11,7 +11,11 @@
     research.py merge-attribute <folder> <entity> <canonical> <alias>...   one name for one attribute
     research.py remove <folder> <id> --reason <r>      take a fact that does not hold out of the base
     research.py gap <folder>  < text                   what the brief asked for and was not found
-    research.py finish <folder>                        settle conflicts, write FACTS.md
+    research.py topics <folder>                        the wiki's topics (seeded from the brief's goals)
+    research.py topic <folder> "<title>"               add a topic
+    research.py pending <folder>                       the facts not placed on a topic yet
+    research.py place <folder>  < json                 place facts: general, or an example with place and city
+    research.py finish <folder>                        settle conflicts, write the wiki research/wiki/
 
 Every answer is one line per result, for the agent to act on. The checks are in gates/lib/facts.py.
 """
@@ -112,14 +116,14 @@ def run(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="research.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("fetch", "save", "add", "remove", "entities", "list", "duplicates", "merge", "merge-attribute", "gap",
-                 "finish"):
+                 "topics", "topic", "pending", "place", "finish"):
         p = sub.add_parser(name)
         p.add_argument("folder")
         if name == "merge-attribute":
             p.add_argument("entity")
         if name in ("fetch", "merge", "merge-attribute"):
             p.add_argument("names", nargs="+")
-        elif name in ("save", "remove"):
+        elif name in ("save", "remove", "topic"):
             p.add_argument("name")
         if name == "remove":
             p.add_argument("--reason", required=True)
@@ -190,17 +194,51 @@ def run(argv: list[str]) -> int:
         text = _stdin()
         with base.changing():
             out.append(base.add_gap(text))
+    elif a.cmd == "topics":
+        with base.changing():
+            base.seed_topics()
+            out = base.topic_lines() or ["(no topics: BRIEF.md has no numbered goals; add one with `topic`)"]
+    elif a.cmd == "topic":
+        with base.changing():
+            out.append(base.add_topic(a.name))
+    elif a.cmd == "pending":
+        out = [f"{f.get('id')} {f.get('entity')} ({f.get('entity_kind')}) · {f.get('attribute') or f.get('type')}: "
+               f"{f.get('value')} [{f.get('source_kind')}] {f.get('source_url')}" for f in base.load().pending()] or ["none"]
+    elif a.cmd == "place":
+        try:
+            data = json.loads(_stdin() or "null")
+        except ValueError as e:
+            print(f"rejected: stdin is not JSON ({e})")
+            return 0
+        items = data if isinstance(data, list) else [data]
+        with base.changing():
+            for item in items:
+                out.append(base.place(item) if isinstance(item, dict) else "rejected: a placement is a JSON object")
     elif a.cmd == "finish":
         with base.changing():
             bad = base.failing()
             if bad:
-                print(f"refused: {len(bad)} facts of the base do not hold, {fb.DOSSIER} not written:\n" + "\n".join(
+                print(f"refused: {len(bad)} facts of the base do not hold, the wiki not written:\n" + "\n".join(
                     f"- {f.get('id', '?') if isinstance(f, dict) else '?'}: {why}" for f, why in bad))
                 return 0
+            left = base.pending()
+            if left:
+                print(f"refused: {len(left)} facts are not placed on a topic, the wiki not written: "
+                      + ", ".join(str(f.get("id")) for f in left) + ". Start the ingest agent on them.")
+                return 0
+            base.orphan_examples()  # an example whose general fact was removed goes under «Examples only»
+            wrong = base.placement_errors()
+            if wrong:
+                print(f"refused: {len(wrong)} placements do not hold, the wiki not written:\n" + "\n".join(
+                    f"- {f.get('id')}: {why}" for f, why in wrong))
+                return 0
             dropped = base.settle()
-            (folder / fb.DOSSIER).write_text(base.dossier(), encoding="utf-8")
-            out.append(f"{fb.DOSSIER} written: {len(base.facts)} facts, {len(base.by_entity())} entities, "
-                       f"{dropped} dropped in conflicts, {len(base.data['sources'])} pages")
+            base.orphan_examples()
+            pages = base.write_wiki()
+            examples = sum(1 for f in base.facts if f.get("role") == "example")
+            out.append(f"{fb.WIKI_INDEX} written: {len(base.facts)} facts on "
+                       f"{len(pages) - 1} topic pages, {examples} of them examples, {dropped} dropped in "
+                       f"conflicts, {len(base.data['sources'])} pages")
     print("\n".join(out))
     return 0
 

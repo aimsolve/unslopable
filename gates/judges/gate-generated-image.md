@@ -30,7 +30,7 @@ only what clearly does.
 
 ## The gate
 
-A generated image is checked three ways, and it fails on any of them:
+A generated image is checked three ways (the author, 21.11), and it fails on any of them:
 - **Not a near-copy of its reference.** A reference shows the model a style or a composition; the image must not
   be the reference again with small changes (the same layout, the same objects in the same places, the same
   colours). The input has the similarity a script measured: close to 1 is a warning sign, about 0.5 is two

@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from common import _LIBRARY_NAME, Failure, gates_off, gates_on, library_gates, run_gate_script
+from docs import project_file
 
 LIBRARY_DIR = Path(".unslopable") / "gates"
 DEFAULTS = ("on", "off", "manuals", "per document", "not built yet")
@@ -51,14 +52,8 @@ class ProjectGate:
 
 def library_dir(folder: Path) -> Path | None:
     """The project's gate library for a document folder, or None."""
-    folder = Path(folder).resolve()
-    for d in (folder, *folder.parents):
-        if (d / LIBRARY_DIR / "library.md").is_file():
-            return d / LIBRARY_DIR
-    env = os.environ.get("CLAUDE_PROJECT_DIR")
-    if env and (Path(env) / LIBRARY_DIR / "library.md").is_file():
-        return Path(env).resolve() / LIBRARY_DIR
-    return None
+    p = project_file(folder, LIBRARY_DIR / "library.md")
+    return p.parent if p else None
 
 
 def _cells(line: str) -> list[str]:

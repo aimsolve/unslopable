@@ -1,7 +1,7 @@
 # Slop word lists — sources
 
 The gate «No slop words» (`gates/library.md`) flags every word and phrase of these four files, merged whole
-(nothing cut, function words and fiction names included); one judge per paragraph decides each hit.
+(the author, 23.11: nothing cut, function words and fiction names included); one judge per paragraph decides each hit.
 The files are copied unchanged from their repositories on 2026-11-23.
 
 | File | What it is | Source | Licence |

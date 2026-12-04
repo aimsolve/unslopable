@@ -30,7 +30,7 @@ only what clearly does.
 
 ## The gate
 
-Every tile has its own graphic, drawn for that tile: an illustration or an icon made for it. Tiles set
+Every tile has its own graphic, drawn for that tile (the author, 23.11): an illustration or an icon made for it. Tiles set
 options side by side, and the picture is what lets the reader tell them apart at a glance before reading. It fails
 when:
 - the picture does not show what the plan's `graphic:` says for this tile (the plan asks for a pump in a well, the

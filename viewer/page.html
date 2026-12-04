@@ -68,6 +68,13 @@
   .diff ins { background: var(--pass-bg); color: var(--pass); text-decoration: none; }
   .diff del + ins { margin-left: 3px; }
   .scripts { margin: 4px 0 0; padding-left: 18px; color: var(--fail); font-size: 13px; }
+  .ev.ask { border-left-color: #7a4fc9; }
+  .ev.ask .q { margin-top: 6px; white-space: pre-wrap; }
+  .ev.ask ul.opts { margin: 2px 0 0; padding-left: 18px; font-size: 13px; color: var(--mute); }
+  .ev.ask ul.opts li.chosen { color: var(--ink); font-weight: 600; }
+  .ev.ask .answer, .ev.ask .reply { margin-top: 4px; padding: 2px 10px; border-left: 3px solid #7a4fc9; background: #f5f1fc;
+                                    white-space: pre-wrap; max-height: 340px; overflow: auto; }
+  .pill.ask { background: #efe8fa; color: #7a4fc9; }
   .why { margin-top: 4px; font-size: 13px; }
   .why .sub { margin-top: 4px; }
   .said { margin: 2px 0 0; padding: 2px 10px; border-left: 3px solid var(--write); background: #f4f6fd;
@@ -110,6 +117,9 @@ const T = {
   first: "first version", show: "show", hide: "hide", now: "as on disk now", more: "…cut; open the whole version",
   removed: "removed", regated: "gated again", same: "no change", scriptLines: "which checks failed was not kept", by: "by",
   whyGates: "script gates on the version before:", whySaid: "the model, before this write:",
+  question: "question", reply: "author's reply", stage: s => s ? `asked by ${s}` : "", answer: "answer:",
+  ownAnswer: "answered in its own words:", shownBefore: "what the author was shown", hideShown: "hide what was shown",
+  noAnswer: "no answer recorded", replyTo: s => s ? `to ${s}` : "",
   hookText: "the gate hook's whole answer", hideHook: "hide the gate hook's answer",
   counts: (w, c, p) => `${w} writes · ${c} complaints · ${p} passes`,
 };
@@ -154,7 +164,7 @@ $("#onlyfail").checked = state.onlyfail;
 function unitSet() {
   if (!state.unit) return null;
   const set = new Set([state.unit]);
-  // a plan level stands for its items too: their judges' attempts belong to the level
+  // a plan level stands for its items too: their judges' attempts belong to the level (the author, 25.11)
   for (const u of state.doc.units) if (u.level === state.unit) set.add(u.key);
   let grew = true;
   while (grew) {
@@ -172,7 +182,13 @@ function visible() {
                                            .flatMap(e => e.units).flatMap(k => [k, levelOf(k)])) : null;
   for (const e of d.events) {
     if (state.file && e.file !== state.file) continue;
-    if (e.kind === "verdict") {
+    if (e.kind === "ask") {
+      if (state.onlyfail) continue;
+      if (state.file && !e.files.includes(state.file)) continue;
+      if (state.gate && !e.gates.includes(state.gate)) continue;
+      if (units && !e.units.some(k => units.has(k))) continue;
+      out.push({e});
+    } else if (e.kind === "verdict") {
       if (state.gate && e.gate !== state.gate) continue;
       if (units && !e.units.some(k => units.has(k))) continue;
       if (state.onlyfail && e.verdict !== "NOT PASSED") continue;
@@ -248,6 +264,30 @@ function whyHtml(e) {
   return h + `</div>`;
 }
 
+// a question a session asked (its options, the chosen one marked) or the author's reply to what a stage showed
+function askHtml(e) {
+  let h = `<div class="ev ask"><div class="head"><span class="time">${esc(e.time)}</span>
+    <span class="pill ask">${esc(e.ask === "question" ? T.question : T.reply)}</span>
+    <span class="sub">${esc(e.ask === "question" ? T.stage(e.stage) : T.replyTo(e.stage))}</span></div>`;
+  if (e.ask === "question") {
+    for (const q of e.questions) {
+      const labels = q.options.map(o => o.label), own = q.answer != null && !labels.includes(q.answer) &&
+        !String(q.answer).split(", ").every(a => labels.includes(a));
+      const chosen = new Set(q.answer == null ? [] : labels.includes(q.answer) ? [q.answer] : String(q.answer).split(", "));
+      h += `<div class="q">${q.header ? `<b>${esc(q.header)}</b> · ` : ""}${esc(q.question)}</div>
+        <ul class="opts">${q.options.map(o => `<li class="${chosen.has(o.label) && !own ? "chosen" : ""}">${chosen.has(o.label) && !own ? "✓ " : ""}${esc(o.label)}${o.description ? ` — ${esc(o.description)}` : ""}</li>`).join("")}</ul>`;
+      if (own) h += `<div class="sub">${esc(T.ownAnswer)}</div><div class="answer">${esc(q.answer)}</div>`;
+      else if (q.answer == null) h += `<div class="sub">${esc(e.result || T.noAnswer)}</div>`;
+    }
+  } else {
+    const key = "s" + e.id, open = state.open.has(key);
+    if (e.shown) h += `<button class="link" data-open="${esc(key)}">${esc(open ? T.hideShown : T.shownBefore)}</button>` +
+      (open ? `<div class="text">${esc(e.shown)}</div>` : "");
+    h += `<div class="reply">${esc(e.reply)}</div>`;
+  }
+  return h + `</div>`;
+}
+
 function verdictHtml(e) {
   const open = state.open.has("p" + e.judge);
   return `<div class="ev fail"><div class="head"><span class="time">${esc(e.time)}</span>
@@ -278,7 +318,7 @@ function renderEvents() {
   for (const it of items) {
     if (it.e.kind === "verdict" && it.e.verdict === "PASSED") { passes.push(it); continue; }
     flush();
-    html += it.e.kind === "write" ? writeHtml(it.e, it.pieces) : verdictHtml(it.e);
+    html += it.e.kind === "write" ? writeHtml(it.e, it.pieces) : it.e.kind === "ask" ? askHtml(it.e) : verdictHtml(it.e);
   }
   flush();
   // a piece no judge saw in this version: its text as on disk now, outside the timeline (no time is known for it)

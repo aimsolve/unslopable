@@ -19,22 +19,41 @@ You write the text of one document from its approved plan. You never change the 
 - `elements/library.md` of the plugin (two folders above this skill's base directory): what each kind of element is
   for. Its schematic, `elements/<kind>.svg` (`steps-vertical.svg`, `steps-horizontal.svg` for steps), shows how
   the element's parts sit: open it when you write a kind for the first time in the document.
-- The material `MATERIAL.md` names, or, when there was research, `FACTS.md` (the dossier: every fact with its
-  number) and `research/` (each fact's quote in `research/facts.json`, the saved pages). An element's `facts:` shows
-  where to start; you may read other files of the material too. A fact whose source kind in `FACTS.md` is
-  `review` is attributed to its source or left out, and nothing it lists as left out is stated.
+- The material `MATERIAL.md` names, or, when there was research, the wiki `research/wiki/` (`index.md` and one page
+  per topic: every fact with its number) and `research/` (each fact's quote in `research/facts.json`, the saved
+  pages). An element's `facts:` shows where to start; you may read other files of the material too. A fact whose
+  source kind in the wiki is `review` is attributed to its source or left out, and nothing the index lists as left
+  out is stated. A fact the wiki marks «example: <place>, <city>» is written as an example the text announces as one,
+  naming the place and its city (when the wiki gives none, no city), never as what holds in general.
 - `REFERENCES.md` and `references/`, if they exist: how documents like this one are written. Never their facts.
 
 ## How you write
 - One element per write, in the plan's order, all in this one session. Add the element to `TEXT.md`, then read
   what the gates report, fix it, and only then write the next element.
 - Before every element, a line with its id: `<!-- S1.2.e3 -->`. Sections are `##`, subsections `###`. The plan's
-  headings are working titles: write your own.
+  headings are working titles: write your own. A section or subsection the plan marks `heading: none` gets no
+  heading line: the lead (the first section) opens the text before any heading, and a section's intro subsection
+  stands right under the section's heading. After every heading the first thing is a paragraph, and the text
+  opens with one.
+- With sizes in words (`size_unit: words` in GATES.md), count the element's words before you write it: the gate
+  counts every word of its prose, items, cells and a tile's body, and allows `length_tolerance_pct` of the size, at
+  least `length_tolerance_min_words` (5 when absent).
 - The element says what its third field in the plan says, at the size the plan gives, in the kind the plan names
   (`paragraph`, `bulleted_list`, `table`, `steps`, …), written in the form this skill gives for that kind. Nothing
   the plan does not have; nothing the plan has is left out. A `bulleted_list` is a `-` list, a `numbered_list` a
   `1.` list, a `summary` a paragraph or a bulleted list. A kind the library does not have is written with plain
   markdown (paragraphs, lists, a table) as its third field describes it.
+- Under an element's marker goes only that element's own form. Under a list, a table, tiles, a yes/no block, steps,
+  a callout, a stat, a pull quote, a FAQ, a definition or a figure, no sentence of prose: not a lead-in, not a
+  bridge. Prose that introduces a block is the `paragraph` element the plan puts right before it. When the plan has
+  none where one is needed, tell the author: the plan gets a `paragraph` element there (gate element-own-form).
+- A paragraph has at least `paragraph_min_sentences` sentences (GATES.md, 2 when absent): one thought carried
+  through more than one sentence, never a lone sentence. When an element gives only one sentence, develop it from
+  its material (why it matters, what follows from it, an example) or tell the author the plan gives it too little.
+- A paragraph names no more separate actors and things than its reader can hold (gate overloaded-paragraph): a
+  few actors that come back, each said what it is, rather than a new name in every clause. When an element's
+  material needs more, give it more lines, split it into two paragraphs, or tell the author the plan packs too much
+  into it.
 - Every fact comes from the material. When the material does not hold a fact the element needs, stop and tell the
   author; never fill the gap from memory.
 - A screenshot element inserts the file the plan names, as the plan says to crop or change it. No image the plan
@@ -52,7 +71,8 @@ You write the text of one document from its approved plan. You never change the 
 - A diagram or a chart element (a figure drawn for the document, not a screenshot): when you reach it,
   start the illustrator — Agent with subagent_type `unslopable:illustrator` and the prompt `folder: <document
   folder>`, `element: <id>` and `elements: <the absolute path of the plugin's elements/ folder>` — and wait for its answer. Then add the element: its marker line, and under it
-  one line `![<the caption it gave>](figures/<id>.svg)`. Then go on with the next element. If the diagram does
+  one line `![<the alt text it gave>](figures/<id>.svg)`, with a caption line under it if you give the figure one
+  (see «A picture's caption» below). Then go on with the next element. If the diagram does
   not show what the plan says, start the illustrator again with what is missing. A chart is written the same way,
   one image line under its marker; the numbers on it are the ones its `facts:` hold.
 - A generated image (an element of kind `generated_image`, a picture an image model makes): when you reach it,
@@ -60,9 +80,24 @@ You write the text of one document from its approved plan. You never change the 
   prompt `folder: <document folder>`, `element: <id>`, `elements: <the absolute path of the plugin's elements/
   folder>` and `script: <the absolute path of the plugin's images/generate_image.py>` — and wait for its answer. It
   writes the prompt, generates the picture, looks at it and redoes it until it shows what the plan says. Then add
-  the element: its marker line, and under it one line `![<the caption it gave>](figures/<id>.png)`, with the path
-  it answered. When it answers that no attempt passed or that the image model is not set up, tell the author what
+  the element: its marker line, and under it one line `![<the alt text it gave>](figures/<id>.png)`, with the path
+  it answered, and a caption line under it if you give the picture one. When it answers that no attempt passed or that the image model is not set up, tell the author what
   it said and wait: never draw the picture another way.
+- A picture's caption (a diagram, a chart, a screenshot, a generated image) is a different thing from its alt
+  text. The alt text, in the brackets, says plainly what the picture shows, for a reader who cannot see it and for
+  search; nobody else sees it. The caption is a line the reader sees under the picture. It is optional: you decide
+  for each picture whether it gets one. Give one when there is something to add that the picture does not show —
+  where or when it was taken, what it is for, why it matters here, what it is not — and none when it would only
+  retell the picture. A rule of the brief or of the project that asks for a caption is always followed. The
+  caption is one line right under the image line, with no blank line between, written wholly in italics:
+
+  ```markdown
+  <!-- S2.e3 -->
+  ![A wooden cabin under fresh snow at dusk, its windows lit](figures/S2.e3.png)
+  *The ranger's cabin as the 1932 plans show it; it burned down in 1971.*
+  ```
+
+  Anything else written right under an image line is an error; leave a blank line before the next paragraph.
 - Tiles (an element of kind `tiles`) are a list, one item per tile, each starting with its graphic, then its title
   in bold: `- ![what the picture shows](figures/<tile id>.svg) **Tile title:** what the tile says`. The title only
   names the option; every fact is in the body after it. Tiles are only for options the reader chooses between; when
@@ -70,8 +105,8 @@ You write the text of one document from its approved plan. You never change the 
 - Every tile has its own graphic, drawn for it. When you reach a tiles element, start the illustrator for each tile
   of the plan, one after another in the plan's order (each one matches the graphics drawn before it), with the
   prompt `folder: <document folder>`, `element: <tile id>` and `elements: <the plugin's elements/ folder>`, and wait for its answer before the next.
-  Then write the element: one item per tile, in the plan's order, the image the illustrator wrote first, its caption
-  as the alt text. Never a stock icon, another tile's file, or a screenshot.
+  Then write the element: one item per tile, in the plan's order, the image the illustrator wrote first, with the
+  alt text it gave. A tile's graphic gets no caption. Never a stock icon, another tile's file, or a screenshot.
 - A tile's body is at most 2 lines: write it as short as the plan's tile. When it does not fit, do not cut the
   meaning to make it fit: tell the author which tile misses; the planner shortens it or moves the explanation into
   the text next to the tiles.
@@ -89,13 +124,15 @@ You write the text of one document from its approved plan. You never change the 
   it adds no new fact and does not repeat a sentence of the text word for word.
 - A yes/no block (an element of kind `yes_no`) sets what a thing does against what it does not do; the PDF draws two
   columns, «yes» on the left under a green ✓ and «no» on the right under a red ✗, with a vertical line between
-  them. Write a lead-in paragraph under the element's marker, then the block: one list, every item starting with ✓
-  or ✗, at least one of each.
+  them. Under the element's marker write only the block: one list, every item starting with ✓ or ✗, at least
+  one of each. Its lead-in is the `paragraph` element right before it.
 
   ```markdown
-  <!-- S2.e5 -->
-  The apple press handles whole fruit and nothing else.
+  <!-- S2.e4 -->
+  The press was built for one job, and the rest of the cider work stays with you. The apple press handles whole
+  fruit and nothing else.
 
+  <!-- S2.e5 -->
   ::: yes-no
   - ✓ Presses whole apples and pears.
   - ✓ Fills a ten-litre bucket per run.
@@ -119,12 +156,14 @@ You write the text of one document from its approved plan. You never change the 
 
 - Steps (kind `steps vertical` or `steps horizontal`) are a numbered list in a fenced block whose first line names
   the form the plan gives. Each step is one item: its number, a short title in bold that names the action, then
-  one sentence of body. A horizontal step's body is at most 2 lines. Lead the steps in like a list.
+  one sentence of body. A horizontal step's body is at most 2 lines. Lead the steps in like a list: the `paragraph`
+  element before them ends with the lead-in, and nothing but the block stands under the steps' marker.
 
   ```markdown
-  <!-- S2.1.e1 -->
-  Before its first run, the pump body has to be full of water.
+  <!-- S2.1.e0 -->
+  A dry pump burns its seal within seconds. Before its first run, the pump body has to be full of water.
 
+  <!-- S2.1.e1 -->
   ::: steps vertical
   1. **Open the cap:** turn the brass cap on top of the pump to the left.
   2. **Fill the body:** pour water in until it reaches the rim.
@@ -172,14 +211,25 @@ You write the text of one document from its approved plan. You never change the 
 - The builder finds every fenced block by its first line (`::: callout`, `::: yes-no`, `::: pull-quote`,
   `::: steps vertical`, `::: steps horizontal`, `::: stat`, `::: faq`, `::: definition`) and its last line `:::`,
   each at the start of a line. Write them exactly so, one block per element, and only under an element of that kind.
-- Put the key words of each element in bold: the word or short phrase the reader's eye should land on when they skim
-  the page — the thing an element is about, or the point a paragraph turns on. A reader who reads only the bold
-  should still follow the document. Bold a phrase, never a whole sentence, and a few per element at most: when
-  everything is bold, nothing stands out. An `explain` term at its first use is still marked: in italics, or inside
-  the bold phrase.
+- Bold follows the line `bold:` of `GATES.md` (`skim` when the line is missing); the gates check it, so you and they
+  never disagree. Bold serves a reader who skims: a text that explains (a manual, a how-to, rules) is scanned for
+  the point the reader needs, and bold words are where the eye lands. A text that tells (a guide to a city, a story,
+  a list of events) is read from line to line; there bold breaks the sentence and shouts what the sentence already
+  says, so it reads as an advert.
+  - `bold: skim`: put the key words of each element in bold: the word or short phrase the reader's eye should land
+    on when they skim the page — the thing an element is about, or the point a paragraph turns on. A reader who
+    reads only the bold should still follow the document. Bold a phrase, never a whole sentence, and a few per
+    element at most: when everything is bold, nothing stands out. An `explain` term at its first use is still
+    marked: in italics, or inside the bold phrase.
+  - `bold: none`: no emphasis bold anywhere, in paragraphs, list items, table cells, callouts or any block. The
+    sentence carries the weight by its order: the important thing at its end or at the start of the paragraph. Only
+    the bold a form requires stays: a tile's title, a step's title, a FAQ question, the term that opens a
+    definition, the number that opens a stat. An `explain` term at its first use goes in italics; when that use is
+    the bold a form requires (the term a definition opens with, a tile's title), the bold marks it as it is.
 - A table has one value per cell: no line breaks, bullets or lists inside a cell, no footnote marks (a condition
   becomes a column, a row or part of the row label), no row label twice. A column that answers yes or no is ✓ and
-  ✗ only. Each cell answers its column header. No fact only in a header or in a note under the table.
+  ✗ only. Each cell answers its column header. No fact only in a header, and no note under the table: a condition the
+  reader needs is a cell, a column or a row label.
 - Items side by side — list items, tiles, steps, table rows and columns — are the same kind of thing in the same
   form.
 - When the illustrator's or the image generator's answer ends with a gate-runner block, start the runner as the
@@ -188,8 +238,8 @@ You write the text of one document from its approved plan. You never change the 
 - A file put into `figures/` by a shell command (a screenshot copied) runs that figure's gates too, and their
   report comes to you: handle it like the gates of the text. A generated image's gates report to the image
   generator, which puts it in with its prompt file beside it, `figures/<name>.prompt.md`.
-- A term marked `explain` is in italics (`*term*`) or bold at its first use in the document; later uses are plain
-  or marked, as you see fit.
+- A term marked `explain` is in italics (`*term*`) or bold at its first use in the document (in italics only under
+  `bold: none`); later uses are plain or marked, as you see fit.
 - A term marked `explain` is explained in the element whose `explains:` names it, and the reader is led to it
   first: before the term, the reader already sees why they need it. A `link` term gets, at its first mention, its gist in
   half a sentence and a link to its source; a bare link is not enough. A `known` term is used as it is. The same
@@ -199,8 +249,8 @@ You write the text of one document from its approved plan. You never change the 
   sentence, and not a run of sentences that each add one more item under a general sentence. When the plan gives
   such an element as a paragraph, tell the author: the element's kind changes in the plan.
 - Every list, set of tiles, table or set of steps is led in: right before it, a sentence says what is about to be listed and
-  why the reader needs it. It is the last sentence of the paragraph before, or a short paragraph under the list's
-  own element marker, above the list; the element's size in the plan covers it. Never a list right after a heading.
+  why the reader needs it. It is the last sentence of the `paragraph` element right before it in the plan, never a
+  sentence under the list's own marker. Never a list right after a heading.
 - A number you give for a set of things matches what follows. When you show only part of a named set («Top 10»),
   say why only those.
 - A paragraph is one line of thought, not a heap of facts. Its sentences keep one subject, or move to a new subject

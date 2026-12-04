@@ -6,6 +6,7 @@ parsing; the gates live in gates/scripts/, their runner in run_scripts.py and th
 from __future__ import annotations
 
 import math
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,10 +23,16 @@ _IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
 _EMPH = re.compile(r"(\*\*|__|\*|_|`)")
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
 _TAG = re.compile(r"<[^>]+>")
-# A sentence ends at . ! ? (maybe followed by a closing quote or bracket), then a space and a capital, a digit or an
-# opening quote or bracket.
-_SENT_END = re.compile(r"(?<=[.!?])[\"'»”)\]]*\s+(?=[\"'«“(\[]?[A-Z0-9])")
-_ABBREV = re.compile(r"(?:^|\s)(?:e\.g|i\.e|etc|vs|cf|approx|incl|no|fig|Mr|Ms|Dr|St|Inc|Ltd|Co|U\.S)\.$", re.I)
+# A sentence ends at . ! ? (maybe followed by a closing quote or bracket), then a space and a capital of any
+# alphabet (Ż, Ś, Ł open Polish sentences too), a digit or an opening quote or bracket before one.
+_SENT_END = re.compile(r"(?<=[.!?])[\"'»”)\]]*\s+(?=[\"'«“„(\[]?(\w))")
+# Abbreviations that end in a full stop inside a sentence: English, and Polish (np., m.in., ok., ul., św., tzw. …).
+# Words that often end a sentence («etc.», «no.», Polish «r.» for rok, «itd.», «itp.», «min.», «os.», a domain's «.pl»)
+# are not here.
+# The Polish ones match as written (lower case, or with a capital at a sentence's or bracket's start), so English «OK.»,
+# «et al.» or «Acme Co.» at a sentence's end are no abbreviations.
+_ABBREV = re.compile(r"(?:^|[\s(])(?:(?i:e\.g|i\.e|vs|cf|approx|incl|fig|Mr|Ms|Dr|St|Inc|Ltd|U\.S)"
+                     r"|[Nn]p|m\.in|[Tt]zw|ok|[Uu]l|[Śś]w|tj|godz|[Nn]r|wg|ds|[Pp]rof|inż|mgr|ks|[Zz]ob)\.$")
 _WORD = re.compile(r"[A-Za-z0-9À-ÿĀ-žА-яЁё]+(?:[-'’][A-Za-z0-9À-ÿĀ-žА-яЁё]+)*")
 
 
@@ -47,7 +54,9 @@ def split_sentences(text: str) -> list[str]:
     t = plain(text)
     out, start = [], 0
     for m in _SENT_END.finditer(t):
-        if _ABBREV.search(t[start:m.start() + 1].rstrip("\"'»”)]")):
+        if not (m.group(1).isupper() or m.group(1).isdigit()):
+            continue
+        if _ABBREV.search(t[start:m.start()]):
             continue
         out.append(t[start:m.start() + 1].strip())
         start = m.end()
@@ -164,8 +173,19 @@ class PlanRow:
 
     @property
     def lines(self) -> float | None:
-        m = re.fullmatch(r"(\d+(?:\.\d+)?)\s+lines?", self.get("lines").strip())
+        """The item's size, a number of lines or of words as its unit says (GATES.md `size_unit`)."""
+        m = SIZE.fullmatch(self.get("lines").strip())
         return float(m.group(1)) if m else None
+
+    @property
+    def unit(self) -> str | None:
+        """`lines` or `words`: the unit the item's size is written in."""
+        m = SIZE.fullmatch(self.get("lines").strip())
+        return ("words" if m.group(2).lower().startswith("w") else "lines") if m else None
+
+
+# a plan item's size: `4 lines`, or `40 words` in a document whose GATES.md says `size_unit: words`
+SIZE = re.compile(r"(\d+(?:\.\d+)?)\s+(lines?|words?)")
 
 
 _ITEM = re.compile(r"^(\s*)[-*+]\s+(.*?)\s*$")
@@ -175,6 +195,8 @@ _FACTS = re.compile(r"^facts\s*:\s*(.*)$", re.I)
 _GRAPHIC = re.compile(r"^graphic\s*:\s*(.*)$", re.I)
 # a section whose subsections are equal, unrelated cases: the seams between its subsections are not gated
 _PARALLEL = re.compile(r"subsections\s*:\s*parallel", re.I)
+# the lead section and a section's intro subsection: the writer writes no heading line for them
+_HEADLESS = re.compile(r"heading\s*:\s*none", re.I)
 
 
 def _indent(s: str) -> int:
@@ -209,8 +231,9 @@ def read_plan(text: str) -> tuple[dict[int, list[PlanRow]], list[str]]:
         row = tile = None
         if not rid:
             problems.append(f"line {n}: an item without an id")
-        elif len(fields) < 2 or not re.fullmatch(r"\d+(?:\.\d+)?\s+lines?", fields[-1]):
-            problems.append(f"{rid} (line {n}): the last field is not a size such as `4 lines`")
+        elif len(fields) < 2 or not SIZE.fullmatch(fields[-1]):
+            problems.append(f"{rid} (line {n}): the last field is not a size such as `4 lines` (or `40 words` with "
+                            "`size_unit: words` in GATES.md)")
         else:
             size = fields[-1]
             head = _BOLD.match(fields[1])
@@ -225,11 +248,19 @@ def read_plan(text: str) -> tuple[dict[int, list[PlanRow]], list[str]]:
             elif parent is not None and parent.level == 4:
                 problems.append(f"{rid} (line {n}): an item under the tile {parent.id}; a tile has nothing under it")
             elif head:
-                parallel = len(fields) == 5 and bool(_PARALLEL.fullmatch(fields[3]))
-                if len(fields) != 4 and not parallel:
+                marks = fields[3:-1]
+                parallel = any(_PARALLEL.fullmatch(x) for x in marks)
+                headless = any(_HEADLESS.fullmatch(x) for x in marks)
+                if len(fields) >= 3 and (_PARALLEL.fullmatch(fields[2]) or _HEADLESS.fullmatch(fields[2])):
+                    problems.append(f"{rid} (line {n}): the third field is what it covers; `{fields[2]}` goes after "
+                                    "it, right before the size (id · **heading** · what it covers · "
+                                    f"{fields[2]} · N lines)")
+                elif len(fields) < 4 or len({x.lower().replace(" ", "") for x in marks}) != len(marks) or \
+                        not all(_PARALLEL.fullmatch(x) or _HEADLESS.fullmatch(x) for x in marks):
                     problems.append(f"{rid} (line {n}): a section or subsection has 4 fields "
                                     "(id · **heading** · what it covers · N lines; a section whose subsections are "
-                                    "equal, unrelated cases adds `subsections: parallel` before the size), this one "
+                                    "equal, unrelated cases adds `subsections: parallel` before the size; the lead "
+                                    "section and a section's intro subsection add `heading: none`), this one "
                                     "has " + str(len(fields)))
                 elif parent is None or parent.level == 1:
                     row = PlanRow(1 if parent is None else 2, rid,
@@ -240,6 +271,14 @@ def read_plan(text: str) -> tuple[dict[int, list[PlanRow]], list[str]]:
                                         "subsection")
                     elif parallel:
                         row.cells["subsections"] = "parallel"
+                    if headless:
+                        row.cells["heading_none"] = "yes"
+                        first = not any(x.get("parent") == row.get("parent") for x in plans[row.level])
+                        if not first:
+                            problems.append(
+                                f"{rid} (line {n}): `heading: none` marks only the first section of the plan (the "
+                                "lead, the text before the first heading) or the first subsection of a section (its "
+                                "intro, right under the section's heading); " + rid + " is not the first")
                 else:
                     problems.append(f"{rid} (line {n}): a heading item under {parent.id}; the plan has sections and "
                                     "subsections only, and nothing goes under an element")
@@ -276,14 +315,19 @@ def read_plan(text: str) -> tuple[dict[int, list[PlanRow]], list[str]]:
     with_subs = {r.get("parent") for r in plans[2]}
     if plans[2]:  # the mark is about subsections: checked once they are written
         for r in plans[1]:
-            n_subs = sum(1 for x in plans[2] if x.get("parent") == r.id)
+            n_subs = sum(1 for x in plans[2] if x.get("parent") == r.id and not x.get("heading_none"))
             if r.get("subsections") and n_subs < 2:
                 problems.append(f"{r.id}: it is marked `subsections: parallel` but has {n_subs} subsections; the "
                                 "mark is for a section of two or more subsections that are equal, unrelated cases")
+    for r in plans[1]:
+        if r.get("heading_none") and r.id in with_subs:
+            problems.append(f"{r.id}: it is marked `heading: none`, so it is the lead and has no subsections; the "
+                            "lead's elements go right under it")
     for r in plans[3]:
         if r.get("parent") in with_subs:
             problems.append(f"{r.id}: its section {r.get('parent')} has subsections, so the element goes under one "
-                            "of them (text before the first subsection gets a subsection of its own)")
+                            "of them (text before the first subsection gets a subsection of its own, the first one, marked "
+                            "`heading: none`)")
     return plans, problems
 
 
@@ -347,7 +391,8 @@ def _tile_item(t: PlanRow) -> str:
 def _item(r: PlanRow, under: bool) -> str:
     if r.level < 3:
         fields = [f"**{r.get('heading')}**", r.get("covers")] + \
-            ([f"subsections: {r.get('subsections')}"] if r.get("subsections") else [])
+            ([f"subsections: {r.get('subsections')}"] if r.get("subsections") else []) + \
+            (["heading: none"] if r.get("heading_none") else [])
     else:
         fields = [r.get("kind"), r.get("says")] + [f"{k}: {r.get(k)}" for k in ("style", "references", "facts")
                                                    if r.get(k)]
@@ -393,6 +438,8 @@ class Block:
     graphics: list[tuple[str, str]] = field(default_factory=list)  # tiles: each tile's graphic (alt, path), ('', '')
     form: str = ""       # steps: 'vertical' or 'horizontal', from `::: steps <form>`
     source: str = ""     # pull-quote: whose words, from its last line `— Name`; '' for a phrase of the text
+    alt: str = ""        # figure: its alt text, in the image's brackets (what it shows, for who cannot see it)
+    caption: str = ""    # figure: the italic line right under its image, the caption the reader sees; '' for none
 
     @property
     def sentences(self) -> list[str]:
@@ -437,7 +484,11 @@ def _cells(line: str) -> list[str]:
 
 _MARKER = re.compile(r"^\s*<!--\s*([A-Za-z0-9_.:\-]+)\s*-->\s*$")
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
-_FIGURE = re.compile(r"^\s*!\[[^\]]*\]\([^)]*\)\s*$")
+_FIGURE = re.compile(r"^\s*!\[([^\]]*)\]\([^)]*\)\s*$")
+# a figure's caption: one line right under its image line, written wholly in italics, `*…*` or `_…_`
+_CAPTION = re.compile(r"^\s*(?:\*(?!\*)(.+?)(?<!\*)\*|_(?!_)(.+?)(?<!_)_)\s*$")
+CAPTION_FORM = ("a picture's caption is one line right under its image line, written wholly in italics, "
+                "`*Caption.*`; leave a blank line between the image (or its caption) and anything else")
 
 
 _TILE = re.compile(r"^\*\*(.+?)\*\*\s*(.*)$")
@@ -656,8 +707,12 @@ def read_text(text: str, kinds: dict[str, str] | None = None) -> Text:
             rows = [_cells(c) for c in chunk]
             rows = [r for r in rows if not all(re.fullmatch(r":?-{2,}:?", c) for c in r if c)]
             b = Block("table", element, raw, start + 1, rows=rows)
-        elif _FIGURE.match(chunk[0]) and len(chunk) == 1:
-            b = Block("figure", element, raw, start + 1)
+        elif _FIGURE.match(chunk[0]):
+            cap = _CAPTION.match(chunk[1]) if len(chunk) == 2 else None
+            if len(chunk) > 1 and not cap:
+                problems.append((start + 2, "a line right under an image that is not its caption: " + CAPTION_FORM))
+            b = Block("figure", element, raw, start + 1, alt=_FIGURE.match(chunk[0]).group(1).strip(),
+                      caption=(cap.group(1) or cap.group(2)).strip() if cap else "")
         elif _LIST_ITEM.match(chunk[0]):
             items = list_items(chunk)
             b = Block("list", element, raw, start + 1, items=items)
@@ -673,6 +728,22 @@ def read_text(text: str, kinds: dict[str, str] | None = None) -> Text:
             unmarked.append(start + 1)
         blocks.append(b)
     return Text(blocks, headings, unmarked, problems)
+
+
+def block_words(b: Block) -> int:
+    """How many words a block has (sizes in words, GATES.md `size_unit: words`): every word of its prose, of each
+    item, each FAQ question and answer, each table cell; a figure has none."""
+    if b.kind in PROSE_KINDS:
+        return len(words(b.text))
+    if b.kind == "tiles":  # a tile's body only: its title is a label, its graphic's alt text no part of the text
+        return sum(len(words(tile_parts(it)[1])) for it in b.items)
+    if b.kind in ITEM_KINDS:
+        return sum(len(words(it)) for it in b.items)
+    if b.kind == "faq":
+        return sum(len(words(q)) + len(words(a)) for q, a in zip(b.titles, b.items))
+    if b.kind == "table":
+        return sum(len(words(c)) for r in b.rows for c in r)
+    return 0
 
 
 def block_lines(b: Block, words_per_line: int) -> int:
@@ -728,11 +799,38 @@ def _read(p: Path) -> str:
         return ""
 
 
+PROJECT_CONFIG = Path(".unslopable") / "GATES.md"
+
+
+def project_file(folder: Path, rel: Path) -> Path | None:
+    """A file of the project a document belongs to: `rel` under the document folder or the nearest folder above it
+    that has it, else under `$CLAUDE_PROJECT_DIR` (the folder Claude Code runs in); None when none has it."""
+    folder = Path(folder).resolve()
+    for d in (folder, *folder.parents):
+        if (d / rel).is_file():
+            return d / rel
+    env = os.environ.get("CLAUDE_PROJECT_DIR")
+    if env and (Path(env) / rel).is_file():
+        return Path(env).resolve() / rel
+    return None
+
+
+def project_config(folder: Path) -> dict[str, str]:
+    """A project's defaults for its documents' GATES.md: its `.unslopable/GATES.md` (project_file); {} with none."""
+    p = project_file(folder, PROJECT_CONFIG)
+    return read_config(_read(p)) if p else {}
+
+
+def config(folder: Path) -> dict[str, str]:
+    """A document's GATES.md over its project's defaults, key by key: the document's own line wins."""
+    return {**project_config(folder), **read_config(_read(Path(folder) / "GATES.md"))}
+
+
 def load(folder: Path) -> Doc:
     pp = folder / PLAN_FILE
     plans, problems = read_plan(_read(pp)) if pp.exists() else ({1: [], 2: [], 3: []}, [])
     tp = folder / TEXT_FILE
-    return Doc(folder, _read(folder / "BRIEF.md"), read_config(_read(folder / "GATES.md")),
+    return Doc(folder, _read(folder / "BRIEF.md"), config(folder),
                read_terms(_read(folder / "TERMS.md")), plans, problems,
                read_text(_read(tp), {r.id: r.get("kind") for r in plans[3]}) if tp.exists() else None)
 

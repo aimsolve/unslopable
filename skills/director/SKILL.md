@@ -19,10 +19,11 @@ whose result is not there yet. If the author has not said where the document's f
    this session's job: a hook runs them by itself whenever the plan or the text changes.
 4. **Research.** Only when `MATERIAL.md` says `None: research is needed.`: start a new session on Opus whose first
    message invokes the skill `unslopable:research` with the document's folder. It works on its own, without the
-   author. Done when `FACTS.md` is there and the session ended with the line `finish` printed; tell the author that
-   line and the «Not found» section of `FACTS.md`. The research folder the later stages get is `FACTS.md` (the dossier: every fact with its
-   number, what was left out, what was not found) and `research/` (the fact base with each fact's quote, and the saved
-   pages).
+   author. Done when `research/wiki/index.md` is there and the session ended with the line `finish` printed; tell
+   the author that line and the «Not found» section of `research/wiki/index.md`. The research the later stages get is
+   the wiki `research/wiki/` (an index and one page per topic: every fact with its number, the examples of one place
+   under the general fact they illustrate, what was left out, what was not found) and `research/` (the fact base with
+   each fact's quote, and the saved pages).
 5. **References.** Only if the author said yes in step 2: start a new session whose first message invokes the skill
    `unslopable:references` with the document's folder. Done when `REFERENCES.md` is there.
 6. **Plan.** Starts in a clean context (a new session, never the chat of the brief interview): the planner knows

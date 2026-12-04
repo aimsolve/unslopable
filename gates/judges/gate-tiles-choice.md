@@ -31,7 +31,7 @@ only what clearly does.
 
 ## The gate
 
-Tiles set a few things side by side as equals for the reader to pick one: plans to buy, ways to set
+Tiles set a few things side by side as equals for the reader to pick one (the author, 21.11): plans to buy, ways to set
 something up, routes to take. Things the reader does not choose between fail: steps of one process, facts about one
 thing, parts of a system, a glossary of terms, a list of risks or benefits. Those are a list or a table. The reader
 need not choose right now; it is enough that the tiles are alternatives and the reader, or someone acting for them,

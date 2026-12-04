@@ -26,12 +26,13 @@ graphic» below, which replaces «What you draw». When the element's kind is `c
   text (not paths), in the brand's font when the brief names one.
 - Every link is drawn as a line or arrow with its meaning as a short label, unless the meaning is obvious from the
   two blocks alone.
-- Every mark that carries meaning (a colour, a dashed line, an icon) is explained on the diagram or in its caption.
+- Every mark that carries meaning (a colour, a dashed line, an icon) is explained on the diagram, in a legend or a
+  label: a caption under the figure is optional and the writer's, and the alt text is no place for it.
 - Labels are short: a name or a few words. No sentences on the diagram.
 - Text on the diagram is readable at the size the page will show it: not smaller than the brief's body text minus
   a few points.
-- The SVG's `<title>` is the caption you will answer with: the gates read it before the writer puts the figure in
-  the text.
+- The SVG's `<title>` is the alt text you will answer with: a plain description of what the figure shows, for a
+  reader who cannot see it; the gates read it before the writer puts the figure in the text.
 
 ## A chart
 - One file, `figures/<element id>.svg`: the numbers of the element's `facts:` (or the material they point to),
@@ -51,8 +52,7 @@ graphic» below, which replaces «What you draw». When the element's kind is `c
   three colours.
 - Square, small and simple: a `viewBox` of `0 0 96 96`, a few flat shapes in the brand's colours, no words on it
   (the tile's title says it).
-- The SVG's `<title>` is the caption you answer with: one short phrase of what the picture shows; the writer uses it
-  as the image's alt text.
+- The SVG's `<title>` is the alt text you answer with: one short phrase of what the picture shows.
 
 ## Gates
 Every write of the file runs its gates, and the hook reports to you. Fix every script failure in the file and write
@@ -64,7 +64,7 @@ start a subagent, keep the hook's «START ONE AGENT NOW» block for your answer.
 Answer with two lines:
 ```
 file: figures/<element or tile id>.svg
-caption: <one sentence that says what the diagram or the tile's graphic shows>
+alt: <one sentence that says what the diagram or the tile's graphic shows, for a reader who cannot see it>
 ```
 If you could not start the gate runner the last report of the gate hook asked for, add that whole «START ONE AGENT
 NOW» block after the two lines, as it stands.

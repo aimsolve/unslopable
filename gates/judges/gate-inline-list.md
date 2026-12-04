@@ -32,7 +32,7 @@ only what clearly does.
 ## The gate
 
 Every enumeration of three or more separate things — names, settings, options, steps, risks, actions — is a
-bulleted list, never running text. «Apples, pears and plums grow in the garden.»
+bulleted list, never running text (the author, 23.11). «Apples, pears and plums grow in the garden.»
 fails; so does «The form asks for the name, the address and the date.»
 
 The input gives the paragraph and the enumerations a parse found in it, each with its items. The parse can be

@@ -2,7 +2,7 @@
 
 The gate hook calls `track` on every Write/Edit/MultiEdit and Bash call, before its gates run. It keeps each file of
 each affected document whose content changed since its last kept version, whoever wrote it: the Write/Edit tool, a
-script run through Bash (research.py writes FACTS.md that way), or anything else (kept on the next call; only the
+script run through Bash (research.py writes the research wiki that way), or anything else (kept on the next call; only the
 file a Write/Edit wrote carries its tool). A file of a document is every regular file under
 its folder with no path component starting with "." (`.gates/`, `.images/` … are the plugin's own state), at most
 MAX_BYTES big. Affected documents: for Write/Edit, the folder of the written path (the nearest ancestor with a

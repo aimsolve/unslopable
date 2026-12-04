@@ -6,12 +6,19 @@ A fact enters the base only through `FactBase.add`, and everything code can chec
   - the numbers of the value are in the quote; every part of a date (year, month, day) is in the quote.
 The answer is a line for the agent, `ok F12` or `rejected: <reason>`, so it can fix the record at once.
 
+Every fact is placed on a topic of the research wiki (`place`): as a general fact, or as an example — a fact about
+one place, organization or event — with its place and city, under the general fact of the same topic it illustrates
+or, when no source gives a general fact, under the question it illustrates. `wiki` renders the pages from the base,
+so the structure is data code checks; the wiki replaces the flat dossier FACTS.md (the author, 04.12: an example of one
+venue must never read as general knowledge).
+
 `settle` keeps one value per attribute of an entity: the stronger source wins, equally strong sources that disagree
 leave no value; what is dropped stays listed with its reason. `gaps` are what the brief asked for and the research
-could not find. `dossier` is FACTS.md, built from the base: the facts with their sources, what was left out and
-why, the saved pages, and the gaps; no conclusions and no advice for the plan.
+could not find. The wiki's index lists what was left out and why, the saved pages, and the gaps; no conclusions and
+no advice for the plan (the author, 24.11).
 
-Files of a document folder: `research/facts.json` (the base), `research/sources/NN.txt` (saved pages), `FACTS.md`.
+Files of a document folder: `research/facts.json` (the base), `research/sources/NN.txt` (saved pages),
+`research/wiki/index.md` and `research/wiki/<topic>.md` (the wiki).
 """
 from __future__ import annotations
 
@@ -30,12 +37,16 @@ FACT_TYPES = ("date", "time", "number", "price", "address", "claim")
 SINGLE_VALUED = ("date", "time", "number", "price", "address")  # one value per attribute of an entity
 SOURCE_KINDS = ("official", "aggregator", "media", "review")
 STRENGTH = {"official": 1, "aggregator": 2, "media": 2, "review": 3}  # the order matters: smaller is stronger
-MAX_PAGES = 10          # pages saved per document
+MAX_PAGES = 10          # pages saved per document (the author, 24.11)
 PAGE_CHARS = 300_000    # a page longer than this is cut, and `saved` says so
 MIN_PAGE_CHARS = 200    # a shorter text is taken for a page drawn by scripts: it goes to WebFetch
 BASE = Path("research") / "facts.json"
 SOURCES = Path("research") / "sources"
-DOSSIER = "FACTS.md"
+WIKI = Path("research") / "wiki"
+WIKI_INDEX = WIKI / "index.md"
+ROLES = ("general", "example")
+ONE_CASE = ("place", "organization", "event")  # entity kinds that are one case, not general knowledge
+PLACEMENT = ("topic", "role", "place", "city", "example_of", "illustrates")
 VIA_SCRIPT, VIA_WEBFETCH = "script", "WebFetch"
 
 # Month names, whole words with their inflected forms (English, German, French, Spanish, Italian, Portuguese,
@@ -260,7 +271,7 @@ class FactBase:
             if not isinstance(data, dict):
                 raise BaseUnreadable(f"{BASE} is not a fact base (a JSON object); restore it, nothing was written")
         for key, empty in (("next_id", 1), ("sources", {}), ("tried", []), ("facts", []), ("rejected", []),
-                           ("dropped", []), ("gaps", [])):
+                           ("dropped", []), ("gaps", []), ("topics", [])):
             data.setdefault(key, empty)
         return data
 
@@ -416,6 +427,136 @@ class FactBase:
                 f["attribute"] = canonical
         return f"ok: {len(aliases)} attributes of {entity!r} merged into {canonical!r}"
 
+    # ---------------------------------------------------------------- topics and placement
+
+    def topic_slugs(self) -> dict[str, str]:
+        return {t["slug"]: t["title"] for t in self.data["topics"]}
+
+    def seed_topics(self) -> None:
+        """One topic per numbered goal of BRIEF.md, when the base has none yet."""
+        if self.data["topics"]:
+            return
+        for title in brief_goals(self.folder):
+            self.add_topic(title)
+
+    def add_topic(self, title: str) -> str:
+        title = " ".join((title or "").split())
+        if not title:
+            return "rejected: a topic needs a title"
+        slug = slugify(title)
+        if slug == "index":  # the wiki's own index page
+            slug = "index-topic"
+        same = next((t for t in self.data["topics"] if t["slug"] == slug), None)
+        if same and _fold(same["title"]) == _fold(title):
+            return f"exists {slug}"
+        n = 2
+        while slug in self.topic_slugs():
+            slug = f"{slugify(title) if slugify(title) != 'index' else 'index-topic'}-{n}"
+            n += 1
+        self.data["topics"].append({"slug": slug, "title": title})
+        return f"ok {slug}"
+
+    def topic_lines(self) -> list[str]:
+        counts: dict[str, int] = {}
+        for f in self.facts:
+            counts[f.get("topic")] = counts.get(f.get("topic"), 0) + 1
+        return [f"- {t['slug']}: {t['title']} ({counts.get(t['slug'], 0)} facts)" for t in self.data["topics"]]
+
+    def pending(self) -> list[dict]:
+        return [f for f in self.facts if not f.get("topic")]
+
+    def place(self, item: dict) -> str:
+        """Place one fact on a topic; the answer line names the fact."""
+        fid = str(item.get("id") or "")
+        f = next((g for g in self.facts if g.get("id") == fid), None)
+        if f is None:
+            return f"rejected {fid or '?'}: no such fact in the base"
+        new = {k: (" ".join(str(item[k]).split()) if item.get(k) not in (None, "") else None) for k in PLACEMENT}
+        why = self._placement_error(f, new, self.pages(), pending_general=None)
+        pointed = [g["id"] for g in self.facts if g.get("example_of") == fid and g is not f]
+        if not why and pointed and (new["role"] == "example" or new["topic"] != f.get("topic")):
+            why = f"{', '.join(pointed)} are examples of {fid}; place those first"
+        if why:
+            return f"rejected {fid}: {why}"
+        for k in PLACEMENT:
+            if new[k] is None:
+                f.pop(k, None)
+            else:
+                f[k] = new[k]
+        return f"ok {fid}"
+
+    def _placement_error(self, f: dict, p: dict, pages: dict[str, str], pending_general) -> str:
+        """'' when the placement `p` of fact `f` holds, else why not."""
+        if p.get("topic") not in self.topic_slugs():
+            return (f"unknown topic {p.get('topic')!r}; run `topics` for the slugs, or add one with `topic`")
+        if p.get("role") not in ROLES:
+            return "role must be general or example"
+        if p["role"] == "general":
+            extra = [k for k in ("place", "example_of", "illustrates") if p.get(k)]
+            if extra:
+                return f"a general fact carries no {', '.join(extra)}"
+            if f.get("entity_kind") not in ONE_CASE:
+                return "a general fact carries no city" if p.get("city") else ""
+            if self._brief_names(f.get("entity", "")):
+                return ""
+            city = p.get("city")
+            if city and city_on_page(city, pages.get(f.get("source_url"), "")) and self._brief_names(city):
+                return ""
+            return (f"a fact about one {f.get('entity_kind')} is an example, unless the brief is about it: place it "
+                    f"as an example, or give as city the city the brief names, as the fact's page says it")
+        if not p.get("place"):
+            return "an example needs its place (whose fact it is)"
+        if bool(p.get("example_of")) == bool(p.get("illustrates")):
+            return ("an example needs exactly one of example_of (the general fact it illustrates) or illustrates "
+                    "(the question it illustrates, when no source gives a general fact)")
+        if p.get("city") and not any(city_on_page(p["city"], pages.get(u, "")) for u in self._place_urls(f, p)):
+            return (f"the city {p['city']!r} is not on a source page of {p['place']!r}; take it from a page, or "
+                    f"leave the city out when no page gives it")
+        if p.get("example_of"):
+            g = next((x for x in self.facts if x.get("id") == p["example_of"]), None)
+            if g is None or g.get("role") != "general" or g.get("topic") != p["topic"] or g is f:
+                return f"example_of {p['example_of']} is not a general fact of the topic {p['topic']!r}"
+        return ""
+
+    def _brief_names(self, name: str) -> bool:
+        """BRIEF.md names `name` (every word, an inflected form counts)."""
+        try:
+            brief = (self.folder / "BRIEF.md").read_text(encoding="utf-8")
+        except OSError:
+            return False
+        return name_on_page(name, brief, proper=True)
+
+    def _place_urls(self, f: dict, p: dict) -> list[str]:
+        """The pages a city of the place may come from: the fact's own and those of the facts already placed as
+        examples of the same place."""
+        urls = [f.get("source_url")]
+        urls += [g.get("source_url") for g in self.facts if g.get("place") == p.get("place") and g is not f]
+        return list(dict.fromkeys(u for u in urls if u))
+
+    def placement_errors(self) -> list[tuple[dict, str]]:
+        """The placed facts whose placement does not hold (a base edited by hand)."""
+        pages = self.pages()
+        out = []
+        for f in self.facts:
+            if f.get("topic") or f.get("role"):
+                why = self._placement_error(f, {k: f.get(k) for k in PLACEMENT}, pages, None)
+                if why:
+                    out.append((f, why))
+        return out
+
+    def orphan_examples(self) -> int:
+        """Examples whose general fact left the base (dropped in a conflict, removed) go under «Examples only»."""
+        kept = {f.get("id") for f in self.facts}
+        n = 0
+        for f in self.facts:
+            if f.get("role") == "example" and f.get("example_of") and f["example_of"] not in kept:
+                gone = next((d for d in self.data["dropped"] if d.get("id") == f["example_of"]), None)
+                f["illustrates"] = (f"{gone.get('entity')} · {gone.get('attribute') or gone.get('type')}" if gone
+                                    else f"the fact {f['example_of']}, no longer in the base")
+                f.pop("example_of")
+                n += 1
+        return n
+
     # ---------------------------------------------------------------- gaps
 
     def add_gap(self, text: str) -> str:
@@ -493,50 +634,168 @@ class FactBase:
         lines = []
         for name, fs in self.by_entity().items():
             lines.append(f"{name} ({fs[0].get('entity_kind')})")
-            lines += [f"  {f.get('id')} {_what(f)}: {f.get('value')} [{f.get('source_kind')}]" for f in fs]
+            lines += [f"  {f.get('id')} {_what(f)}: {f.get('value')} [{f.get('source_kind')}]{_placed(f)}" for f in fs]
         return "\n".join(lines) or "(empty)"
 
-    def dossier(self) -> str:
-        """FACTS.md: every fact with its number, by entity kind and entity, strongest source first; then what was left
-        out and why; then the saved pages; then what was not found."""
-        out = ["# Facts", "",
+    def wiki(self) -> dict[str, str]:
+        """The research wiki: `index.md` and one page per topic that holds facts, rendered from the base."""
+        topics = [t for t in self.data["topics"] if any(f.get("topic") == t["slug"] for f in self.facts)]
+        pages: dict[str, str] = {}
+        rows = []
+        for t in topics:
+            fs = [f for f in self.facts if f.get("topic") == t["slug"]]
+            general = [f for f in fs if f.get("role") == "general"]
+            examples = [f for f in fs if f.get("role") == "example"]
+            out = [f"# {t['title']}", "",
+                   "Facts of the research on this topic. A line marked «example» is a fact about one place, "
+                   "organization or event: use it only as an example the text announces as one, naming the place "
+                   "and the city.", ""]
+            if general:
+                out += ["## General", ""]
+                for name, group in _by_entity(general).items():
+                    out.append(f"### {name} ({group[0].get('entity_kind')})")
+                    for f in sorted(group, key=lambda x: (STRENGTH.get(x.get("source_kind"), 9), _num_id(x))):
+                        out.append(_line(f))
+                        out += ["  " + _line(e) for e in sorted(examples, key=_num_id) if e.get("example_of") == f.get("id")]
+                    out.append("")
+            alone = [e for e in examples if e.get("illustrates")]
+            if alone:
+                out += ["## Examples only", "",
+                        "No source gives a general fact for these questions; each has examples only.", ""]
+                for q in dict.fromkeys(e["illustrates"] for e in alone):
+                    out.append(f"### {q}")
+                    out += [_line(e) for e in sorted(alone, key=_num_id) if e["illustrates"] == q]
+                    out.append("")
+            pages[f"{t['slug']}.md"] = "\n".join(out).rstrip() + "\n"
+            rows.append(f"- [{t['title']}]({t['slug']}.md) — {len(fs)} facts, {len(examples)} examples")
+        idx = ["# Research wiki", "",
                "Built by code from the research's fact base `research/facts.json` (each fact with its verbatim quote; "
-               "the saved pages are in `research/sources/`).", ""]
-        groups = self.by_entity()
-        for kind in ENTITY_KINDS:
-            rows = [(n, fs) for n, fs in groups.items() if fs[0].get("entity_kind") == kind]
-            if not rows:
-                continue
-            out += [f"## {kind.capitalize()}", ""]
-            for name, fs in rows:
-                out.append(f"### {name}")
-                for f in sorted(fs, key=lambda x: (STRENGTH.get(x.get("source_kind"), 9), _num_id(x))):
-                    quote = f" «{f.get('quote')}»" if f.get("type") == "claim" else ""
-                    out.append(f"- {f.get('id')} {f.get('attribute') or f.get('type')}: {f.get('value')}{quote} — "
-                               f"{f.get('source_kind')}: {f.get('source_url')}")
-                out.append("")
+               "the saved pages are in `research/sources/`). One page per topic; a fact stands on one page only. A "
+               "fact about one place, organization or event is an example: it stands under the general fact it "
+               "illustrates, or under «Examples only» when no source gives a general fact.", ""]
+        if rows:
+            idx += ["## Topics", "", *rows, ""]
         if self.data["dropped"]:
-            out += ["## Left out", ""]
+            idx += ["## Left out", ""]
             for f in self.data["dropped"]:
-                out.append(f"- {f.get('id')} {f.get('entity')} · {f.get('attribute') or f.get('type')}: "
+                idx.append(f"- {f.get('id')} {f.get('entity')} · {f.get('attribute') or f.get('type')}: "
                            f"{f.get('value')} — {f.get('source_kind')}: {f.get('source_url')} — {f.get('reason')}")
-            out.append("")
+            idx.append("")
         if self.data["sources"]:
-            out += ["## Sources", ""]
+            idx += ["## Sources", ""]
             for url, src in self.data["sources"].items():
                 via = (" — read through WebFetch: the text a model returned, not the page itself"
                        if src.get("via") == VIA_WEBFETCH else "")
-                out.append(f"- {url} — `{src['file']}`, saved {src.get('saved', '')}{via}")
-            out.append("")
-        if self.data["gaps"]:
-            out += ["## Not found", "", *[f"- {g}" for g in self.data["gaps"]], ""]
-        return "\n".join(out).rstrip() + "\n"
+                idx.append(f"- {url} — `{src['file']}`, saved {src.get('saved', '')}{via}")
+            idx.append("")
+        alone_lines = []
+        for t in topics:
+            alone = [f for f in self.facts if f.get("topic") == t["slug"] and f.get("illustrates")]
+            for q in dict.fromkeys(e["illustrates"] for e in alone):
+                where = ", ".join(dict.fromkeys(f"{e['place']} ({e['city']})" if e.get("city") else e["place"]
+                                                for e in alone if e["illustrates"] == q))
+                alone_lines.append(f"- {t['title']} — {q}: no general fact found, only an example: {where}")
+        no_city = list(dict.fromkeys(f["place"] for f in self.facts if f.get("role") == "example" and not f.get("city")))
+        if no_city:
+            alone_lines.append(f"- the city of these examples, no source page gives it: {'; '.join(no_city)}")
+        if self.data["gaps"] or alone_lines:
+            idx += ["## Not found", "", *[f"- {g}" for g in self.data["gaps"]], *alone_lines, ""]
+        pages["index.md"] = "\n".join(idx).rstrip() + "\n"
+        return pages
+
+    def write_wiki(self) -> dict[str, str]:
+        wiki = self.folder / WIKI
+        wiki.mkdir(parents=True, exist_ok=True)
+        pages = self.wiki()
+        for old in wiki.glob("*.md"):
+            if old.name not in pages:
+                old.unlink()
+        for name, text in pages.items():
+            (wiki / name).write_text(text, encoding="utf-8")
+        return pages
 
 
 def _what(f: dict) -> str:
     return f"{f.get('type')} {f['attribute']}" if f.get("attribute") else str(f.get("type"))
 
 
+def _placed(f: dict) -> str:
+    """Where a fact stands in the wiki, for `list`: « · <topic> general», « · <topic> example: <place>, <city> → F12»."""
+    if not f.get("topic"):
+        return " · not placed"
+    if f.get("role") != "example":
+        return f" · {f['topic']} general"
+    where = f"{f.get('place')}, {f.get('city') or 'no city'}"
+    to = f"→ {f['example_of']}" if f.get("example_of") else f"illustrates: {f.get('illustrates')}"
+    return f" · {f['topic']} example: {where} {to}"
+
+
 def _num_id(f: dict) -> int:
     m = re.fullmatch(r"F(\d+)", str(f.get("id")))
     return int(m.group(1)) if m else 10 ** 9
+
+
+def _line(f: dict) -> str:
+    quote = f" «{f.get('quote')}»" if f.get("type") == "claim" else ""
+    ex = (f" · example: {f.get('place')}, {f.get('city') or 'city not stated by the sources'}"
+          if f.get("role") == "example" else "")
+    return (f"- {f.get('id')} {f.get('attribute') or f.get('type')}: {f.get('value')}{quote}{ex} — "
+            f"{f.get('source_kind')}: {f.get('source_url')}")
+
+
+def _by_entity(fs: list[dict]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for f in fs:
+        out.setdefault(f.get("entity"), []).append(f)
+    return out
+
+
+def _fold(t: str) -> str:
+    """Lower case without diacritics, any script kept («Kraków» → «krakow», «Йога» → «иога»)."""
+    t = unicodedata.normalize("NFKD", (t or "").replace("ł", "l").replace("Ł", "L"))
+    return "".join(c for c in t if not unicodedata.combining(c)).lower()
+
+
+def slugify(title: str) -> str:
+    return "-".join(re.findall(r"\w+", _fold(title).replace("_", " "))[:8]) or "topic"
+
+
+def name_on_page(name: str, page: str, proper: bool = False) -> bool:
+    """The words of `name` stand on the page side by side, in order, each matched by its first max(4, len-2) letters
+    followed by an ending of at most 4 letters, so an inflected form counts («Kraków» — «w Krakowie», «Nowy Sącz» —
+    «w Nowym Sączu») and a longer word does not («Krakowska»). With `proper`, a word written with a capital in `name`
+    keeps its capital on the page, so a name made of common words («Pottery Studio») is not found in «a pottery studio»."""
+    words_ = re.findall(r"\w+", name or "")
+    if not words_:
+        return False
+    parts = []
+    for w in words_:
+        f = _fold(w)
+        stem = f[:max(4, len(f) - 2)] if len(f) > 4 else f
+        cap = proper and w[:1].isupper()
+        first = f"(?-i:{re.escape(stem[0].upper())})" if cap else re.escape(stem[0])
+        parts.append(first + re.escape(stem[1:]) + r"\w{0,4}")
+    text = "".join(c for c in unicodedata.normalize("NFKD", (page or "").replace("ł", "l").replace("Ł", "L"))
+                   if not unicodedata.combining(c))
+    return re.search(r"(?<!\w)" + r"\W+".join(parts) + r"(?!\w)", text, re.I) is not None
+
+
+def city_on_page(city: str, page: str) -> bool:
+    """The city is on the page (`name_on_page`)."""
+    return name_on_page(city, page)
+
+
+def brief_goals(folder: Path) -> list[str]:
+    """The numbered items under `## Goals` of BRIEF.md, each cut at its first colon."""
+    p = Path(folder) / "BRIEF.md"
+    if not p.is_file():
+        return []
+    out, inside = [], False
+    for line in p.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            inside = line[3:].strip().lower().startswith("goal")
+            continue
+        m = re.match(r"\s*\d+[.)]\s+(.+)", line) if inside else None
+        if m:
+            out.append(m.group(1).split(":")[0].strip().rstrip("."))
+    return out

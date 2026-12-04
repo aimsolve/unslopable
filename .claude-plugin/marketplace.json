@@ -1,5 +1,5 @@
 {
   "name": "unslopable",
-  "owner": { "name": "Stanislau Stankevich" },
+  "owner": { "name": "aimsolve" },
   "plugins": [{ "name": "unslopable", "source": "./" }]
 }

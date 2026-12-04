@@ -1,6 +1,6 @@
 ---
 name: gate-list-lead-in
-description: Gate judge: a list, tiles, a table or a yes/no block is led in by a sentence that says what follows and why. One judge per such block that has a paragraph right before it; started by the gate hook on TEXT.md; answers PASSED or NOT PASSED.
+description: Gate judge: a list, tiles, a table, a yes/no block or steps is led in by a sentence that says what follows and why. One judge per such block that has a paragraph right before it; started by the gate hook on TEXT.md; answers PASSED or NOT PASSED.
 tools: Read
 ---
 
@@ -31,7 +31,7 @@ only what clearly does.
 
 ## The gate
 
-An enumeration never starts cold. Before a list, tiles, a table or a yes/no block (what a thing does
+An enumeration never starts cold (the author, 23.11). Before a list, tiles, a table or a yes/no block (what a thing does
 set against what it does not do), the reader is told what is about to
 be listed and why they need it: «Three things decide how much the roof costs:» before a list of them, or a
 paragraph whose last sentence leads to them. It fails when the sentence before only ends its own thought and the

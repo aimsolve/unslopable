@@ -83,7 +83,10 @@ written into its own file, `MATERIAL.md`, next to `BRIEF.md`, not into the brief
 Always ask, once, how long the text may run in plain paragraphs before something else breaks it up (a list, a table,
 a picture, a framed conclusion): the plan is held to this number. The options are counts of lines, 10 among them,
 e.g. 6, 10, 15 lines; the author may type their own. Say in the question what a line is here: one line of the
-printed page. Write the answer into Format. When the author has no number of their own, it is 10 lines.
+printed page. Write the answer into Format. When the author has no number of their own, it is 10 lines. When the
+author gives sizes in words (the Format says `Sizes in words`), ask the same in words, e.g. 60, 100, 150 words, and
+write `Plain text at most N words in a row`; 100 words when the author has no number. Sizes are in words only when
+the author or the project asks for it; the default is lines.
 
 ## Asking about the material
 

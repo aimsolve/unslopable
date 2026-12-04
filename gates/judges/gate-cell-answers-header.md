@@ -31,7 +31,7 @@ only what clearly does.
 
 ## The gate
 
-Every row of a table is checked against the table's header row, its top line: each cell
+Every row of a table is checked against the table's header row, its top line (the author, 21.11, 23.11): each cell
 answers the question its column header asks for its row. Under «Price» a cell
 gives a price, not a remark about delivery; under «Who can change it» a cell names who, not what happens after the
 change. It fails when a cell answers another column's question, mixes in something its header does not ask, or

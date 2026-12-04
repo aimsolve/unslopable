@@ -33,6 +33,32 @@ document can decide. You never write the plan or the text.
    (working markers this document adds to the default list, separated by `;`) and `tile_words_per_line` (the words
    a line of a tile's body holds; 6 when absent, for tiles about half the text column wide; set it when the
    brief's format makes tiles narrower or wider).
+   When the brief's Format says sizes are in words: `size_unit: words`, and in place of `total_lines`,
+   `words_per_line` and `plain_text_max_lines` the keys `total_words` (the brief's length in words),
+   `plain_text_max_words` (the number the Format gives, 100 when it gives none), `length_tolerance_min_words` (the
+   least miss any size may have, 5 when absent) and optional `tile_max_words` (12 when absent). Without `size_unit`
+   the sizes are lines.
+   `bold`: how the text uses bold, from what the brief says the document does and how it is read. `skim` when the
+   text explains and the reader skims it for what they need (a manual, a how-to, an explainer of rules or a
+   product): key words in bold carry the eye from point to point. `none` when the text tells and is read through
+   (a city guide, a story, a report of what happened, an event listing): bold there breaks the reading and shouts
+   words the sentence already carries, so the text has none beyond what a form requires. Decide it from this
+   brief, never from the kind of project, and always write the line (a GATES.md written before it existed reads as
+   `skim`). Say why in one line above it.
+   `paragraph_min_sentences`: the fewest sentences a paragraph has (2 when absent): a paragraph carries one
+   thought through more than one sentence. Set it from the brief: 2 unless the brief asks for longer paragraphs
+   (3) or names a paragraph of one sentence (a one-sentence lead: then 1, and say so). Keep the numbers
+   consistent: every paragraph the brief describes (the lead's sentences, «short paragraphs of N sentences») has at
+   least this many sentences, and minimum × `sentence_max_words` / 3 / `words_per_line` lines, rounded up, is no
+   more than `plain_text_max_lines`, or every paragraph alone is a wall (the plan gate fails it as `config`).
+   Say why in one line above it.
+   `paragraph_max_things_per_line`: the most distinct actors and things a paragraph names per printed line of
+   `words_per_line` words before its judge looks whether the reader can hold them (gate overloaded-paragraph; 3
+   when absent). Measured at 16 words a line: plain prose about one or two actors names 1.5–2.5 a line, a
+   paragraph a reader found unreadable named 3.3. Set it from the brief's reader: 3 for a reader new to the topic
+   or one who reads the text once, up to 4 for specialists who know every name the document uses; then scale it by
+   `words_per_line` / 16, since a shorter line holds fewer things. A higher number sends fewer paragraphs to the
+   judge, so a dense paragraph can slip through. Say why in one line above it.
    Above the numbers, a few lines on how you got them.
    Gates whose default in the library is `off` run only when `GATES.md` switches them on with one line
    `gates_on: <name>; <name>` — now `no-document-talk` (no talk about the document itself) and `no-announcing` (no

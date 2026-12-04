@@ -2,8 +2,10 @@
 yes/no blocks are written the way the plan's kind says, and GATES.md `gates_on` names real gates."""
 from __future__ import annotations
 
-from docs import Block, Doc, FENCED_KINDS, NO, PLAN_FILE, STEPS_FORMS, YES, fenced_kind, tile_parts
+from docs import Block, Doc, FENCED_KINDS, NO, PLAN_FILE, PROJECT_CONFIG, STEPS_FORMS, YES, _read, fenced_kind, \
+    project_file, read_config, tile_parts
 from common import Failure, OFF_BY_DEFAULT, block_name, gates_off, gates_on, library_gates
+from judge_settings import problems as judge_setting_problems
 
 
 def tiles_format(doc: Doc) -> list[Failure]:
@@ -137,4 +139,14 @@ def gate_switches(doc: Doc) -> list[Failure]:
             out.append(Failure("config", "GATES.md", n, f"`gates_off` switches «{n}» off with no reason: write why "
                                                        f"in brackets after it, `{n} (what in the brief it argues "
                                                        "with)`"))
-    return out
+    return out + judge_switches(doc)
+
+
+def judge_switches(doc: Doc) -> list[Failure]:
+    """A key of how the judges run (judge_settings.SETTINGS) with none of its values: a typo would run the judges
+    another way without a word. The failure names the file the value comes from: the document's GATES.md, or its
+    project's `.unslopable/GATES.md`."""
+    own = read_config(_read(doc.folder / "GATES.md"))
+    project = project_file(doc.folder, PROJECT_CONFIG)
+    return [Failure("config", "GATES.md" if key in own or not project else str(project), "", p)
+            for key, p in judge_setting_problems(doc.config)]

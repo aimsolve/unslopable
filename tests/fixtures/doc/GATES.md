@@ -7,3 +7,5 @@ total_lines: 20
 words_per_line: 10
 length_tolerance_pct: 20
 out_of_scope_terms: Bluebird; pricing
+# the fixture tests the other gates with paragraphs of one sentence; tests/test_paragraph_min_sentences.py tests the default
+paragraph_min_sentences: 1

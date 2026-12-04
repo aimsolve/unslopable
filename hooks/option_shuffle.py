@@ -3,7 +3,7 @@
 
 The author clicks a recommended or first option without reading it, which defeats the question
 (2026-11-13). So before AskUserQuestion and the app's next-step box (mcp__ccd_turn__wrap_up)
-reach him, this hook:
+reach them, this hook:
   - removes "(Recommended)" and similar markers, English and Russian, from option labels and
     descriptions (and from the next-step buttons' labels);
   - shuffles each question's options and the next-step buttons.

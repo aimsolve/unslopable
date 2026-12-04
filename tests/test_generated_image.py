@@ -1,4 +1,4 @@
-"""Tests of generated images: the `generated_image` element of the plan, and the image generator's script
+"""Tests of generated images (the author, 24.11): the `generated_image` element of the plan, and the image generator's script
 with the image model mocked.
 
   python3 -m unittest tests.test_generated_image -v

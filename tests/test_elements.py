@@ -1,4 +1,4 @@
-"""Tests of the element library: the list and its schematics, and the gates that read element kinds.
+"""Tests of the element library (the author, 23.11): the list and its schematics, and the gates that read element kinds.
 
   python3 -m unittest tests.test_elements -v
 """
@@ -37,7 +37,7 @@ def library_kinds() -> list[str]:
 
 
 class Library(unittest.TestCase):
-    def test_the_list_holds_the_picked_elements(self):
+    def test_the_list_holds_the_elements_the_author_picked(self):
         self.assertEqual(library_kinds(), KINDS)
 
     def test_every_element_has_a_black_white_and_grey_schematic(self):
@@ -89,6 +89,8 @@ Approved elements by plan-approver for Test Author, 2026-11-19
 
 # Plan
 
+- S0 · **Lead** · why the garden has a pump · heading: none · 2 lines
+  - S0.e1 · paragraph · a pump on a well keeps the garden green · 2 lines
 - S1 · **The pump** · what the pump does · 11 lines
   - S1.e1 · paragraph · the pump lifts water from the well · facts: F1 · 2 lines
   - S1.e2 · definition · the check valve; explains: check valve · facts: F2 · 2 lines
@@ -96,7 +98,8 @@ Approved elements by plan-approver for Test Author, 2026-11-19
   - S1.e4 · pull_quote · a full tank in May · 1 lines
   - S1.e5 · paragraph · the tank keeps water for the garden · facts: F6 · 5 lines
 - S2 · **The first start** · what the owner does before the first run · 16 lines
-  - S2.e1 · steps vertical · open the cap; fill the body; close the cap; switch on · facts: F4 · 10 lines
+  - S2.e0 · paragraph · the pump body is filled before the first run · 1 lines
+  - S2.e1 · steps vertical · open the cap; fill the body; close the cap; switch on · facts: F4 · 9 lines
   - S2.e2 · faq · can the pump run dry; can it lift pond water · facts: F5 · 6 lines
 """
 
@@ -112,6 +115,9 @@ TERMS = """# Terms
 """
 
 TEXT = """# The garden pump
+
+<!-- S0.e1 -->
+A garden pump on a well keeps the beds green through the whole summer.
 
 ## The pump
 
@@ -139,9 +145,10 @@ The tank keeps the water for the garden. A full tank waters the beds for three d
 
 ## The first start
 
-<!-- S2.e1 -->
+<!-- S2.e0 -->
 The pump body has to be full of water before the first run.
 
+<!-- S2.e1 -->
 ::: steps vertical
 1. **Open the cap:** turn the brass cap on top of the pump to the left.
 2. **Fill the body:** pour water in until it reaches the rim.
@@ -169,6 +176,7 @@ total_lines: 27
 words_per_line: 10
 length_tolerance_pct: 20
 out_of_scope_terms: Bluebird
+paragraph_min_sentences: 1
 """
 
 
@@ -183,16 +191,16 @@ class Blocks(unittest.TestCase):
             t = f.doc().text
             self.assertEqual(t.problems, [])
             kinds = [(b.kind, b.element) for b in t.blocks]
-            self.assertEqual(kinds, [("paragraph", "S1.e1"), ("definition", "S1.e2"), ("stat", "S1.e3"),
-                                     ("pull-quote", "S1.e4"), ("paragraph", "S1.e5"), ("paragraph", "S2.e1"),
-                                     ("steps", "S2.e1"), ("faq", "S2.e2")])
-            steps = t.blocks[6]
+            self.assertEqual(kinds, [("paragraph", "S0.e1"), ("paragraph", "S1.e1"), ("definition", "S1.e2"),
+                                     ("stat", "S1.e3"), ("pull-quote", "S1.e4"), ("paragraph", "S1.e5"),
+                                     ("paragraph", "S2.e0"), ("steps", "S2.e1"), ("faq", "S2.e2")])
+            steps = t.blocks[7]
             self.assertEqual(steps.form, "vertical")
             self.assertEqual(steps.titles, ["Open the cap", "Fill the body", "Close the cap", "Switch on"])
             self.assertEqual(len(steps.items), 4)
-            faq = t.blocks[7]
+            faq = t.blocks[8]
             self.assertEqual(faq.titles, ["Can the pump run dry?", "Can it lift water from a pond?"])
-            quote = t.blocks[3]
+            quote = t.blocks[4]
             self.assertNotIn("Anna", " ".join(quote.sentences))
         finally:
             f.close()
@@ -303,7 +311,7 @@ class Blocks(unittest.TestCase):
 
 class GatesOff(unittest.TestCase):
     """GATES.md `gates_off`: the gates stage switches off a gate that argues with the brief, with the reason; the hook
-    and the runner do not run it, every other gate runs."""
+    and the runner do not run it, every other gate runs (the author, 23.11)."""
 
     def folder(self, off: str = "", text: str = TEXT, plan: str = PLAN) -> Folder:
         f = pump(text, plan)

@@ -2,21 +2,34 @@
 
 stdin: a JSON list of paragraphs, each a list of sentences. stdout: a JSON list, one entry per paragraph:
   {"subjects": [{"text": "the open risks", "head": "risk", "pron": false, "linked": true}, ...],
-   "lists": [{"s": 2, "items": ["web search", "memory", "the transcripts"]}, ...]}
+   "lists": [{"s": 2, "items": ["web search", "memory", "the transcripts"]}, ...],
+   "things": [{"text": "group access", "s": 0}, {"text": "«No one yet»", "s": 5}, ...], "words": 89}
 
 subjects: the subject of each sentence's main clause, as its noun phrase. `linked` says whether the sentence's
 subject is a pronoun, a word of the sentence before (its head's lemma) or the subject the paragraph is on (the last
 subject that was not a pronoun); the first sentence is linked.
 lists: every coordination of three or more items in one sentence («A, B and C»), as the parse finds it.
-Both are marks for the judges (gate-fact-soup, gate-inline-list); the script fails nothing by itself.
+things: every distinct thing the paragraph names, in order of first appearance, with the sentence it first appears
+in: the head of a noun or a proper noun with its compound words («group access», «R&D repository»), a quoted label
+(«No one yet») as one thing, words too general to be a thing («way», «time», «part») left out. Things are told
+apart by the lemma of their head, so «plugin» and «plugins» are one, and so are «the staging server» and «the
+server» after it (the text is the first form). words: the paragraph's word count.
+All are marks for the judges (gate-fact-soup, gate-inline-list, gate-overloaded-paragraph); the script fails
+nothing by itself.
 """
 import json
+import re
 import sys
 
 import spacy
 
 SUBJ = {"nsubj", "nsubjpass", "csubj", "csubjpass", "expl"}
 PRON = {"it", "they", "this", "these", "that", "those", "he", "she", "we", "its", "their", "which"}
+# nouns that name no thing of their own a reader has to hold
+GENERIC = {"way", "thing", "time", "part", "kind", "case", "one", "lot", "number", "example", "fact", "point", "place",
+           "end", "sort", "type", "use", "need", "today", "moment"}
+QUOTED = re.compile(r"«[^»]+»|“[^”]+”|\"[^\"]+\"")
+WORD = re.compile(r"[^\W_][\w'’&.-]*")
 
 
 def _short(toks, n=8):
@@ -64,11 +77,31 @@ def coordinations(sent):
     return out
 
 
+def things_of(doc, s, i, seen):
+    """Adds the things sentence `s` (parsed as `doc`, index i) names first to `seen` {key: {"text", "s"}}."""
+    quotes = [(m.start(), m.end()) for m in QUOTED.finditer(s)]
+    inside = lambda t: any(a <= t.idx < b for a, b in quotes)  # noqa: E731
+    found = [(a, s[a + 1:b - 1].strip().lower(), s[a:b]) for a, b in quotes]
+    for t in doc:
+        if t.pos_ not in ("NOUN", "PROPN") or t.dep_ == "compound" or inside(t):
+            continue
+        lemma = t.lemma_.lower()
+        if lemma in GENERIC or not any(c.isalpha() for c in lemma):
+            continue
+        comp = [c for c in t.children if c.dep_ == "compound" and not inside(c)]
+        start = min([t.idx] + [c.idx for c in comp])
+        # keyed on the head alone: «the staging server», then «the server», is one thing the reader already holds
+        found.append((start, lemma, s[start:t.idx + len(t.text)]))
+    for _, key, text in sorted(found):
+        seen.setdefault(key, {"text": text, "s": i})
+
+
 def analyse(nlp, sentences):
-    subjects, lists = [], []
+    subjects, lists, seen = [], [], {}
     prev_lemmas, topic = set(), ""
     for i, s in enumerate(sentences):
         doc = nlp(s)
+        things_of(doc, s, i, seen)
         chunks = list(doc.noun_chunks)
         subj = None
         for sent in doc.sents:
@@ -85,7 +118,8 @@ def analyse(nlp, sentences):
         for items in coordinations(doc):
             lists.append({"s": i, "items": items})
         prev_lemmas = {t.lemma_.lower() for t in doc if t.is_alpha and not t.is_stop}
-    return {"subjects": subjects, "lists": lists}
+    return {"subjects": subjects, "lists": lists, "things": list(seen.values()),
+            "words": sum(len(WORD.findall(s)) for s in sentences)}
 
 
 def main():

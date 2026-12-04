@@ -295,8 +295,8 @@ _IMG = re.compile(r"!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?")
 
 
 def text_figures(doc: Doc) -> list[tuple[int, str, str]]:
-    """(block index, path relative to the folder, caption) for each figure TEXT.md inserts whose file exists in the
-    document folder."""
+    """(block index, path relative to the folder, alt text) for each figure TEXT.md inserts whose file exists in the
+    document folder; its caption is the block's `caption`."""
     out = []
     if doc.text is None:
         return out
@@ -314,9 +314,11 @@ def text_figures(doc: Doc) -> list[tuple[int, str, str]]:
 
 
 def caption(doc: Doc, rel: str) -> str:
-    for _, r, cap in text_figures(doc):
-        if r == rel and cap:
-            return f"{cap}\n\n(from TEXT.md)"
+    for i, r, alt in text_figures(doc):
+        if r == rel:
+            cap = doc.text.blocks[i].caption
+            return (f"Caption (the line the reader sees under it): {cap or '(none: the figure has no caption)'}\n"
+                    f"Alt text (not shown to the reader): {alt or '(none)'}\n\n(from TEXT.md)")
     for b in (doc.text.blocks if doc.text else []):
         for alt, path in b.graphics:
             if alt and os.path.normpath(path) == os.path.normpath(rel):
@@ -325,7 +327,8 @@ def caption(doc: Doc, rel: str) -> str:
         root, _ = svg_root(doc.folder / rel)
         t = svg_title(root) if root is not None else ""
         if t:
-            return f"{t}\n\n(the SVG's own <title>: the figure is not in TEXT.md yet)"
+            return f"Alt text (not shown to the reader): {t}\n\n(the SVG's own <title>: the figure is not in TEXT.md " \
+                   "yet, so it has no caption yet)"
     return "(none yet: the figure is not in TEXT.md yet)"
 
 

@@ -56,7 +56,7 @@ fails, however well both fit the subsection.
 
 Style, wording, length and connective words are not judged: no linking word is needed when the subject carries over.
 A table, list or figure is read for what it showed: the paragraph after it passes when it starts from what the
-reader just saw there (a row, a pattern, the conclusion it supports). A figure is given by its caption.
+reader just saw there (a row, a pattern, the conclusion it supports). A figure is given by its caption (what the reader reads under it) and its alt text (what it shows).
 
 The input has the end of the earlier element and the start of the later one (a short paragraph whole, a table or a
 list whole or its first rows). On NOT PASSED, quote the first sentence of the later element, and in the why say

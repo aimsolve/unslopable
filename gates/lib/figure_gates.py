@@ -11,6 +11,7 @@ from pathlib import Path
 from docs import Doc, brief_part, plain
 from judge_gates import JudgeRequest, complete, section_text, sections
 from common import Failure, run_gate_script
+from formats import judge_switches
 from figure_files import FIG_DIR, IMAGE_EXT, _around, _image_part, _plan_says, _sha, _text_md, _tile_line, caption, is_manual, kind, plan_tile, prompt_file, render, svg_marks, svg_root, text_before, text_figures
 from figure_labels import _norm, label_in, labels
 from figure_steps import steps
@@ -33,6 +34,7 @@ def run_figure(doc: Doc, rel: str, notices: list[str]) -> tuple[list[Failure], l
                              "margin) cannot run. Whoever writes the document's gates sets it from BRIEF.md's Format, yes when the "
                              "document is a manual (in this run: you); then run `ls figures` and the figure's gates "
                              "run again"))
+    fails += judge_switches(doc)
     if fails:
         return fails, []
     img = render(folder, rel)
@@ -45,7 +47,7 @@ def run_figure(doc: Doc, rel: str, notices: list[str]) -> tuple[list[Failure], l
                  "the thing (a green hose, a red apple) is part of the drawing, not a mark.\n")
     marks = f"\n## Marks a script found in the SVG\n\n{svg_marks(folder / rel)}\n" if k == "diagram" else ""
     text = _text_md(doc) or "(no text written yet)"
-    reqs = [JudgeRequest("figure-marks", rel, f"{image}\n{says}\n## Its caption\n\n{caption(doc, rel)}\n{marks}\n"
+    reqs = [JudgeRequest("figure-marks", rel, f"{image}\n{says}\n## Its caption and its alt text\n\n{caption(doc, rel)}\n{marks}\n"
                                               f"{_around(doc, rel)}\n"
                                               f"## The text of the document so far (TEXT.md)\n\n{text}\n")]
     if k == "screenshot":

@@ -21,11 +21,19 @@ judges of each run to `.gates/due.json` (per file: every judge of the run and th
   the judges with no verdict) and prints one line, the runner's whole answer: `PASSED`, or
   `NOT PASSED — N places, details in <report>`.
 
+With `judges: panel` in the document's GATES.md (or its project's `.unslopable/GATES.md`; the hook records the run's
+settings in `.gates/due.json`, and `next` goes by them), `next` packs the round's judges into panels: one subagent
+`unslopable:gate-panel` judges up to PANEL_MAX of them, each against its own gate's rule, from one input file `.gates/inputs/panel-<hash>.md` (members in `.gates/panels.json`). A judge whose agent may
+use more than Read (the weekday judge runs a tool) is never in a panel. `record` splits a panel's answer, one block
+per member, and records each member's verdict under the member's own id, so the cache, the tries and the report are
+the same as for lone judges. With `judge_model: <model>`, every agent of a round is listed with that model.
+
 Exit 0 always.
 """
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -33,15 +41,21 @@ import sys
 import time
 from pathlib import Path
 
+PLUGIN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gates" / "lib"))
+sys.path.insert(0, str(PLUGIN / "gates" / "lib"))
 import state as gstate  # noqa: E402
+from judge_settings import model_part  # noqa: E402
 from wait_critic import final_text  # noqa: E402
 
 USAGE = ("usage: collect_judges.py next <folder> <file> [--max N] | record <folder> <agentId|transcript> … "
          "[--timeout S] | report <folder> <file>")
-ROUND = 20  # judges in one round of the runner
+ROUND = 20  # judges (or panels) in one round of the runner
 TRIES = 2  # rounds a judge with no verdict is served in one run
+PANEL_AGENT = "unslopable:gate-panel"
+PANEL_MAX = 8  # judges in one panel
+PANEL_CHARS = 24000  # characters of the members' inputs of one panel; a judge whose input alone is longer runs alone
+_FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.S)
 
 
 # ---------------------------------------------------------------- reading a judge's transcript
@@ -107,10 +121,9 @@ def transcript(ref: str, near: list[Path]) -> Path | None:
 
 # ---------------------------------------------------------------- next round
 
-def judge_lines(state: Path, reqs: list[tuple[str, dict]]) -> str:
-    return "".join(f"{k}. subagent_type \"{m['agent']}\", description \"gate {m['gate']}\", prompt (these two lines):\n"
-                   f"   judge_id: {jid}\n   input: {state / 'inputs' / (jid + '.md')}\n"
-                   for k, (jid, m) in enumerate(reqs, 1))
+def agent_line(k: int, agent: str, model: str, description: str, jid: str, path: Path) -> str:
+    return (f"{k}. subagent_type \"{agent}\"{model_part(model)}, description \"{description}\", prompt (these two "
+            f"lines):\n   judge_id: {jid}\n   input: {path}\n")
 
 
 def next_round(folder: Path, name: str, most: int = ROUND) -> str:
@@ -124,11 +137,131 @@ def next_round(folder: Path, name: str, most: int = ROUND) -> str:
     open_ = [j for j in run.get("due", []) if j not in verdicts and j in index and tries.get(j, 0) < TRIES]
     if not open_:
         return "NONE"
-    batch = open_[:most]
-    gstate.update(state / "runner.json", lambda d: d.update({j: d.get(j, 0) + 1 for j in batch}))
-    more = len(open_) - len(batch)
-    return (f"ROUND: {len(batch)} judges" + (f" ({more} more after these)" if more else "") +
-            ". Start them all in one message:\n" + judge_lines(state, [(j, index[j]) for j in batch]))
+    settings = run.get("settings", {})  # GATES.md `judges`, `judge_model`, as the hook found them for this run
+    model = settings.get("judge_model", "")
+    panelled = settings.get("judges") == "panel"
+    groups = pack(state, open_, index) if panelled else [[j] for j in open_]
+    batch = groups[:most]
+    members = [j for g in batch for j in g]
+    gstate.update(state / "runner.json", lambda d: d.update({j: d.get(j, 0) + 1 for j in members}))
+    lines = []
+    for k, g in enumerate(batch, 1):
+        if len(g) == 1:
+            m = index[g[0]]
+            lines.append(agent_line(k, m["agent"], model, f"gate {m['gate']}", g[0], state / "inputs" / f"{g[0]}.md"))
+        else:
+            pid = write_panel(state, g, index)
+            lines.append(agent_line(k, PANEL_AGENT, model, f"gate panel of {len(g)}", pid,
+                                    state / "inputs" / f"{pid}.md"))
+    more = len(open_) - len(members)
+    if panelled:
+        head = f"ROUND: {len(batch)} agents for {len(members)} judges" + (f" ({more} more judges after these)"
+                                                                          if more else "")
+    else:
+        head = f"ROUND: {len(batch)} judges" + (f" ({more} more after these)" if more else "")
+    return head + ". Start them all in one message:\n" + "".join(lines)
+
+
+# ---------------------------------------------------------------- panels
+
+def judge_file(agent: str) -> Path | None:
+    """The file that defines a judge agent of the plugin (`unslopable:gate-x` -> gates/judges/gate-x.md)."""
+    name = agent.split(":", 1)[-1]
+    for p in (PLUGIN / "gates" / "judges" / f"{name}.md", PLUGIN / "agents" / f"{name}.md"):
+        if p.is_file():
+            return p
+    return None
+
+
+def _definition(agent: str) -> tuple[str, str]:
+    """(the agent's `tools:` line, its prompt after the frontmatter); ('', '') when the file is not found."""
+    p = judge_file(agent)
+    text = p.read_text(encoding="utf-8") if p else ""
+    m = _FRONTMATTER.match(text)
+    if not m:
+        return "", text
+    tools = re.search(r"^tools:\s*(.+)$", m.group(1), re.M)
+    return (tools.group(1).strip() if tools else ""), text[m.end():]
+
+
+def can_panel(agent: str) -> bool:
+    """A panel judge reads files only: a judge whose agent may use another tool runs alone."""
+    tools, _ = _definition(agent)
+    return [t.strip() for t in tools.split(",")] == ["Read"]
+
+
+def gate_rule(agent: str) -> str:
+    """A judge agent's own rule: its prompt from the heading `## The gate` on ('' when it has none; the panel then
+    says the rule is in the judge's input)."""
+    _, body = _definition(agent)
+    k = body.find("## The gate")
+    return body[k:].strip() if k >= 0 else ""
+
+
+def pack(state: Path, open_: list[str], index: dict) -> list[list[str]]:
+    """The open judges in the run's order, in panels of at most PANEL_MAX judges and PANEL_CHARS of input; a judge
+    that cannot be in a panel, or whose input alone is longer, is a group of its own."""
+    out, cur, size = [], [], 0
+    for j in open_:
+        p = state / "inputs" / f"{j}.md"
+        n = len(p.read_text(encoding="utf-8")) if p.exists() else 0
+        if not can_panel(index[j]["agent"]) or n > PANEL_CHARS:
+            out.append([j])
+            continue
+        if cur and (len(cur) == PANEL_MAX or size + n > PANEL_CHARS):
+            out.append(cur)
+            cur, size = [], 0
+        cur.append(j)
+        size += n
+    return out + ([cur] if cur else [])
+
+
+def write_panel(state: Path, members: list[str], index: dict) -> str:
+    """Writes the panel's input and its members, returns its id. Panels that are done leave `.gates/panels.json`."""
+    pid = "panel-" + hashlib.sha1("\n".join(members).encode("utf-8")).hexdigest()[:12]
+    parts = [f"# Judge panel · {len(members)} judges\n"]
+    for k, j in enumerate(members, 1):
+        m = index[j]
+        rule = gate_rule(m["agent"]) or "(this gate's rule is in the judge's input below)"
+        inp = state / "inputs" / f"{j}.md"
+        parts.append(f"===== judge {k} of {len(members)} · judge_id: {j} · gate {m['gate']} · {m.get('unit', '')} "
+                     f"=====\n\n----- the rule of its gate -----\n\n{rule}\n\n----- its input -----\n\n"
+                     f"{inp.read_text(encoding='utf-8') if inp.exists() else '(its input file is missing)'}\n")
+    (state / "inputs" / f"{pid}.md").write_text("\n".join(parts), encoding="utf-8")
+    verdicts = gstate.read(state / "verdicts.json")
+    live = {j for run in gstate.read(state / "due.json").values() for j in run.get("all", [])}
+
+    def keep(d: dict) -> None:  # a panel all of whose members have verdicts, or one left by a later run, is done
+        for done in [k for k, ms in d.items() if all(m in verdicts for m in ms) or not set(ms) <= live]:
+            del d[done]
+        d[pid] = members
+    gstate.update(state / "panels.json", keep)
+    return pid
+
+
+_JUDGE_ID = re.compile(r"[a-z0-9:-]+-[0-9a-f]{12}")
+_HEADING = re.compile(r"^\s*(?:#{1,6}|\*\*|__)")  # a Markdown heading or a line that opens in bold
+# what a judge's heading line may hold besides its id: markup, a number, punctuation, the words «judge» and «id»
+_HEAD_MARKUP = re.compile(r"(?i)judge_id|judge|\bid\b|[#*_`>|\s\d.:()\[\]—–-]")
+
+
+def panel_answers(text: str, members: list[str]) -> dict[str, str]:
+    """{member id: its block of the panel's answer}: the lines under the line that names the member, up to the next
+    such line. The line is `## <id>` as gate-panel.md asks, or the same in another dress (`**<id>**`,
+    `## judge_id: <id> · gate cliche`, `### 2. <id>`): a heading or a bold line with one judge id, or a line of one judge
+    id and markup only."""
+    heads, pos = [], 0  # a heading line of any judge id ends the block before it; only members' blocks are kept
+    for line in text.splitlines(keepends=True):
+        ids = _JUDGE_ID.findall(line)
+        if len(ids) == 1 and (_HEADING.match(line) or not _HEAD_MARKUP.sub("", line.replace(ids[0], ""))):
+            heads.append((pos, pos + len(line), ids[0]))
+        pos += len(line)
+    out = {}
+    for k, (_, end, jid) in enumerate(heads):
+        stop = heads[k + 1][0] if k + 1 < len(heads) else len(text)
+        if jid in members:
+            out.setdefault(jid, text[end:stop].strip())
+    return out
 
 
 # ---------------------------------------------------------------- record
@@ -149,29 +282,40 @@ def record(folder: Path, refs: list[str], timeout: float = 120.0) -> str:
             break
         time.sleep(2)
     index = gstate.read(state / "requests.json")
+    panels = gstate.read(state / "panels.json")
     verdicts, counts = {}, {}
+
+    def take(jid: str | None, text: str) -> str:
+        v = verdict(text)
+        if v == "UNCLEAR":
+            return "no verdict"
+        if jid not in index:
+            return "unknown judge_id"
+        meta = index[jid]
+        verdicts[jid] = {"verdict": "PASSED" if v == "APPROVED" else ("NOT PASSED" if v == "NOT APPROVED" else v),
+                         "answer": v, "text": text, "gate": meta.get("gate"), "unit": meta.get("unit"),
+                         "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+        return v
+
+    judged = 0  # judges, a panel's members each counted (a panel with no transcript counts once: its id is unknown)
     for ref, p in paths.items():
         jid = judge_id(str(p)) if p else None
+        members = panels.get(jid, []) if jid else []
         if p is None or ref not in done:
-            key = "no transcript" if p is None else "not finished"
+            keys = ["no transcript" if p is None else "not finished"] * max(len(members), 1)
+        elif members:
+            answers = panel_answers(done[ref].strip(), members)
+            keys = [take(m, answers.get(m, "")) for m in members]
         else:
-            text = done[ref].strip()
-            v = verdict(text)
-            key = v if v != "UNCLEAR" else "no verdict"
-            if v != "UNCLEAR" and jid in index:
-                meta = index[jid]
-                verdicts[jid] = {"verdict": "PASSED" if v == "APPROVED" else
-                                 ("NOT PASSED" if v == "NOT APPROVED" else v),
-                                 "answer": v, "text": text, "gate": meta.get("gate"), "unit": meta.get("unit"),
-                                 "time": time.strftime("%Y-%m-%d %H:%M:%S")}
-            elif jid not in index:
-                key = "unknown judge_id"
-        counts[key] = counts.get(key, 0) + 1
+            keys = [take(jid, done[ref].strip())]
+        judged += len(keys)
+        for key in keys:
+            counts[key] = counts.get(key, 0) + 1
     try:
         gstate.update(state / "verdicts.json", lambda d: d.update(verdicts))
     except OSError as e:
         return f"could not record the verdicts in {state / 'verdicts.json'}: {e}"
-    return f"recorded {len(verdicts)} of {len(refs)}: " + ", ".join(f"{k} {n}" for k, n in sorted(counts.items()))
+    return f"recorded {len(verdicts)} of {judged}: " + ", ".join(f"{k} {n}" for k, n in sorted(counts.items()))
 
 
 # ---------------------------------------------------------------- report

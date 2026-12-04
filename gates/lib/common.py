@@ -168,15 +168,50 @@ def flagged(doc: Doc, pattern: re.Pattern) -> list[tuple[Unit, str]]:
 
 
 def plan_headings(doc: Doc, level: int) -> list[tuple[str, str]]:
-    return [(f"{PLAN_FILE} {r.id}", r.get("heading")) for r in doc.plans.get(level, [])]
+    """(where, working title) of the level's headings; an item marked `heading: none` gets no heading in the text."""
+    return [(f"{PLAN_FILE} {r.id}", r.get("heading")) for r in doc.plans.get(level, []) if not r.get("heading_none")]
 
 
 def _tol(doc: Doc, out: list[Failure]) -> float | None:
     return _num(doc, "length_tolerance_pct", "length", out)
 
 
-def _miss(got: float, want: float, pct: float) -> bool:
-    return abs(got - want) > max(1.0, want * pct / 100.0)
+def _miss(got: float, want: float, pct: float, floor: float = 1.0) -> bool:
+    return abs(got - want) > max(floor, want * pct / 100.0)
+
+
+SIZE_UNITS = ("lines", "words")
+LENGTH_TOLERANCE_MIN_WORDS = 5  # GATES.md `length_tolerance_min_words` changes it (sizes in words only)
+
+
+def raw_size_unit(doc: Doc) -> str:
+    """GATES.md `size_unit` as written, lower case (`lines` when absent)."""
+    return doc.config.get("size_unit", "lines").strip().strip("`").lower()
+
+
+def size_unit(doc: Doc) -> str:
+    """The unit of the plan's sizes: GATES.md `size_unit` (`lines` when absent; anything else is reported by the
+    plan-length gate and read as `lines`)."""
+    v = raw_size_unit(doc)
+    return v if v in SIZE_UNITS else "lines"
+
+
+def own_size(doc: Doc, r) -> float | None:
+    """A plan item's size when it is in the document's unit; None when it is in the other one (plan-length reports
+    that, and no other gate counts it)."""
+    return r.lines if r.unit in (None, size_unit(doc)) else None
+
+
+def size_floor(doc: Doc, out: list[Failure]) -> float:
+    """The smallest miss a size may have whatever its percentage: one line, or `length_tolerance_min_words` words."""
+    if size_unit(doc) == "lines":
+        return 1.0
+    return _num(doc, "length_tolerance_min_words", "length", out, default=LENGTH_TOLERANCE_MIN_WORDS)
+
+
+def tolerance(want: float, pct: float, floor: float) -> float:
+    """How far a size may miss `want`: its percentage, at least the floor."""
+    return max(floor, want * pct / 100.0)
 
 
 def leaves(doc: Doc) -> dict[str, object]:

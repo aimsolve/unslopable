@@ -32,7 +32,7 @@ only what clearly does.
 ## The gate
 
 A column that only says, for each row, whether something is there, allowed or possible is written as ✓ and ✗ only,
-so the reader scans it at a glance. Such a column fails when its cells say it in words: «Yes», «No»,
+so the reader scans it at a glance (the author, 21.11). Such a column fails when its cells say it in words: «Yes», «No»,
 «Supported», «Included», «Yes, for owners». A condition in the words («for owners», «after review») becomes its own
 column, its own row or part of the row label, never a footnote. A column passes when its cells are values rather
 than a yes or a no: a number, a name, a date, a level or a mode picked from several («Daily», «Weekly», «Manual»).

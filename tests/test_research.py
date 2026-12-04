@@ -103,7 +103,24 @@ def claim(entity: str, quote: str, entity_kind="organization", value="exists", *
 # ---------------------------------------------------------------- helpers
 
 def cli(*args, stdin: str = "") -> list[str]:
-    """research.py <args>, its non-empty output lines. It exits 0 also on rejections."""
+    """research.py <args>, its non-empty output lines. It exits 0 also on rejections. Before `finish`, the facts no
+    ingest agent placed are placed as general facts of one topic (the wiki needs every fact placed; the tests of
+    placement itself are in test_research_wiki.py)."""
+    if args and args[0] == "finish":
+        _place_pending_as_general(args[1])
+    return _run_cli(*args, stdin=stdin)
+
+
+def _place_pending_as_general(folder) -> None:
+    pending = _run_cli("pending", folder)
+    if not pending or not re.match(r"F\d+ ", pending[0]):
+        return
+    _run_cli("topic", folder, "Garden pump")
+    items = [{"id": line.split()[0], "topic": "garden-pump", "role": "general"} for line in pending]
+    _run_cli("place", folder, stdin=json.dumps(items))
+
+
+def _run_cli(*args, stdin: str = "") -> list[str]:
     r = subprocess.run([sys.executable, str(RESEARCH), *[str(a) for a in args]], input=stdin, capture_output=True,
                        text=True, timeout=120, env=ENV)
     assert r.returncode == 0, f"research.py {' '.join(map(str, args))} exited {r.returncode}\n{r.stdout}\n{r.stderr}"
@@ -120,6 +137,12 @@ def fact_quoted_gate():
     _gate_paths()
     import fact_quoted
     return fact_quoted.gate_fact_quoted
+
+
+def wiki_placed_gate():
+    _gate_paths()
+    import wiki_placed
+    return wiki_placed.gate_wiki_placed
 
 
 def sources_conflict_gate():
@@ -162,6 +185,13 @@ def ids(lines: list[str]) -> list[str]:
 
 def lines_with(text: str, *needles: str) -> list[str]:
     return [line for line in text.splitlines() if all(n.lower() in line.lower() for n in needles)]
+
+
+def wiki_text(folder: Path) -> str:
+    """The research wiki as one text: index.md, then the topic pages (it replaced the dossier FACTS.md)."""
+    wiki = Path(folder) / "research" / "wiki"
+    pages = [wiki / "index.md"] + sorted(p for p in wiki.glob("*.md") if p.name != "index.md")
+    return "\n".join(p.read_text(encoding="utf-8") for p in pages if p.exists())
 
 
 def id_lines(text: str, fid: str) -> list[str]:
@@ -274,7 +304,7 @@ class DocCase(unittest.TestCase):
         (self.folder / "research" / "facts.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
     def dossier(self) -> str:
-        return (self.folder / "FACTS.md").read_text(encoding="utf-8")
+        return wiki_text(self.folder)
 
     def listing(self) -> str:
         return "\n".join(cli("list", self.folder))
@@ -927,7 +957,9 @@ class SourcesConflictGate(DocCase):
                                                          source_kind="review"))
 
     def hand_dossier(self):
-        (self.folder / "FACTS.md").write_text("# Facts\n\nWritten by hand.\n", encoding="utf-8")
+        (self.folder / "research" / "wiki").mkdir(parents=True, exist_ok=True)
+        (self.folder / "research" / "wiki" / "index.md").write_text("# Research wiki\n\nWritten by hand.\n",
+                                                                     encoding="utf-8")
 
     def test_before_the_dossier_nothing_fails(self):
         self.assertEqual(sources_conflict_gate()(self.folder), [])
@@ -954,13 +986,14 @@ class SourcesConflictGate(DocCase):
         self.assertIn("sources-conflict", [f.gate for f in sources_conflict_gate()(self.folder)])
 
     def test_a_fact_added_after_the_dossier_makes_it_stale(self):
-        # added to the contract by the implementer: FACTS.md is the dossier of the base as it stands, so a fact the
-        # planner would not see fails until `finish` runs again
+        # the wiki is the research of the base as it stands, so a fact the planner would not see fails until `finish`
+        # runs again; since the wiki replaced FACTS.md this is the gate wiki-placed's
         cli("finish", self.folder)
         self.add_ok(PUMP_URL, pump_fact(type="price", attribute="full set price", value="1,250 EUR",
                                         quote="The full set costs 1,250 EUR"))
-        self.assertIn("sources-conflict", [f.gate for f in sources_conflict_gate()(self.folder)])
+        self.assertIn("wiki-placed", [f.gate for f in wiki_placed_gate()(self.folder)])
         cli("finish", self.folder)
+        self.assertEqual(wiki_placed_gate()(self.folder), [])
         self.assertEqual(sources_conflict_gate()(self.folder), [])
 
     def test_after_finish_it_passes(self):
@@ -970,10 +1003,11 @@ class SourcesConflictGate(DocCase):
 
     def test_a_dropped_fact_missing_from_the_dossier_fails(self):
         cli("finish", self.folder)
-        d = self.dossier()
+        index = self.folder / "research" / "wiki" / "index.md"
+        d = index.read_text(encoding="utf-8")
         kept = [line for line in d.splitlines() if "8 bar" not in line and not re.search(rf"\b{self.dropped}\b", line)]
         self.assertNotEqual(len(kept), len(d.splitlines()))
-        (self.folder / "FACTS.md").write_text("\n".join(kept) + "\n", encoding="utf-8")
+        index.write_text("\n".join(kept) + "\n", encoding="utf-8")
         self.assertIn("sources-conflict", [f.gate for f in sources_conflict_gate()(self.folder)])
 
 
@@ -1053,6 +1087,17 @@ class Hook(DocCase):
         cli("finish", self.folder)
         self.assertIsNone(run_hook(bash_payload(f"python3 {RESEARCH} finish {self.folder}", self.tmp)))
 
+    def test_place_topic_and_a_write_into_the_wiki_run_the_wiki_gate(self):
+        cli("finish", self.folder)
+        page = next(p for p in (self.folder / "research" / "wiki").glob("*.md") if p.name != "index.md")
+        page.write_text(page.read_text(encoding="utf-8") + "\nan edit by hand\n", encoding="utf-8")
+        for sub in ("place", "topic"):
+            with self.subTest(sub):
+                self.assertIn("[wiki-placed]",
+                              ctx(run_hook(bash_payload(f"python3 {RESEARCH} {sub} {self.folder}", self.tmp))))
+        self.assertIn("[wiki-placed]", ctx(run_hook(write_payload(page))))
+        self.assertIn("[wiki-placed]", ctx(run_hook(bash_payload(f"echo x >> {page}", self.tmp))))
+
 
 class Library(unittest.TestCase):
     def test_both_fact_base_gates_are_on_with_their_scripts(self):
@@ -1096,7 +1141,7 @@ class ReviewFindings(DocCase):
             self.assertTrue(out and out[0].startswith("refused"), out)
         self.assertEqual(path.read_text(encoding="utf-8"), broken)
         self.assertEqual({p: p.read_bytes() for p in self.source_files()}, files)
-        self.assertFalse((self.folder / "FACTS.md").exists())
+        self.assertFalse((self.folder / "research" / "wiki" / "index.md").exists())
         self.assertEqual([f.gate for f in fact_quoted_gate()(self.folder)], ["fact-quoted"])
 
     def _price(self, value, url=REVIEW_URL, kind="media"):
@@ -1108,7 +1153,7 @@ class ReviewFindings(DocCase):
         for v in order:
             self._price(v)
         cli("finish", self.folder)
-        kept = [ln for ln in section(self.dossier(), "### Garden Pump") if "spare hose price" in ln]
+        kept = [ln for ln in section(self.dossier(), "### Garden Pump (product)") if "spare hose price" in ln]
         self.assertEqual(kept, [], order)  # equal sources: «35 EUR» and «35 PLN» disagree, so no value stays
 
     def test_a_bare_value_does_not_join_two_currencies(self):
@@ -1125,7 +1170,7 @@ class ReviewFindings(DocCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         out = cli("finish", self.folder)
         self.assertTrue(out[0].startswith("refused"), out)
-        self.assertFalse((self.folder / "FACTS.md").exists())
+        self.assertFalse((self.folder / "research" / "wiki" / "index.md").exists())
 
     def test_month_names_and_numeric_dates(self):
         ok = (("2026-05-12", "12 maja 2026"), ("2026-09-05", "5 de septiembre de 2026"),
@@ -1164,7 +1209,7 @@ class ReviewFindings(DocCase):
         self.assertIn("0 dropped", out[0])
 
     def dossier(self) -> str:
-        return (self.folder / "FACTS.md").read_text(encoding="utf-8")
+        return wiki_text(self.folder)
 
 
 class ParallelFetch(DocCase):
@@ -1202,15 +1247,17 @@ class SecondReviewFindings(DocCase):
         self.price("35 EUR", REVIEW_URL, "media")
         self.price("35 PLN", REVIEW_URL, "media")
         cli("finish", self.folder)
-        text = (self.folder / "FACTS.md").read_text(encoding="utf-8")
-        kept = [ln for ln in section(text, "### Garden Pump") if "spare hose price" in ln]
+        text = wiki_text(self.folder)
+        kept = [ln for ln in section(text, "### Garden Pump (product)") if "spare hose price" in ln]
         self.assertEqual([ln.split()[1] for ln in kept], [strong])
         self.assertEqual(sources_conflict_gate()(self.folder), [])
 
     def test_a_dossier_without_a_base_fails(self):
         (self.folder / "research" / "facts.json").unlink()
-        (self.folder / "FACTS.md").write_text("# Facts\n\n- F1 weight: 99 kg\n", encoding="utf-8")
-        self.assertEqual([f.gate for f in sources_conflict_gate()(self.folder)], ["sources-conflict"])
+        (self.folder / "research" / "wiki").mkdir(parents=True, exist_ok=True)
+        (self.folder / "research" / "wiki" / "index.md").write_text("# Research wiki\n\n- F1 weight: 99 kg\n",
+                                                                     encoding="utf-8")
+        self.assertEqual([f.gate for f in wiki_placed_gate()(self.folder)], ["wiki-placed"])
 
     def test_a_bash_write_of_facts_json_runs_the_gates(self):
         self.add_ok(PUMP_URL, pump_fact())
@@ -1220,7 +1267,7 @@ class SecondReviewFindings(DocCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         cmd = f"python3 -c 'pass' > /dev/null; cat {path} > {path}.bak; cp {path}.bak {path}"
         self.assertIn("[fact-quoted]", ctx(run_hook(bash_payload(cmd, self.tmp))))
-        self.assertIsNone(run_hook(bash_payload(f"cat {self.folder}/FACTS.md", self.tmp)),
+        self.assertIsNone(run_hook(bash_payload(f"cat {self.folder}/research/wiki/index.md", self.tmp)),
                           "reading the dossier runs nothing")
 
     def test_a_record_without_id_or_attribute_is_refused_not_a_crash(self):

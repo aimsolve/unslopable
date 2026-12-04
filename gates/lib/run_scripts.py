@@ -3,18 +3,23 @@ spaCy-based ones and the figure scripts itself."""
 from __future__ import annotations
 
 from docs import Doc, PLAN_FILE
+from bold_emphasis import bold_config, gate_bold_emphasis
 from common import Failure, Unit, body_units, drop_off, gates_off, plan_headings, where
+from element_own_form import gate_element_own_form
 from fact_one_place import gate_fact_one_place
 from formats import fenced_format, gate_switches, plan_steps_form, text_format, tiles_format
 from heading_max_words import gate_heading_max_words
 from heading_no_colon_dash import gate_heading_no_colon_dash
 from leftover_markers import gate_leftover_markers
 from links import gate_links
-from list_lead_in import gate_list_lead_in
+from list_lead_in import gate_list_lead_in, gate_list_lead_in_plan
 from no_compound import gate_compound
 from no_semicolon import gate_semicolons
 from one_sentence_per_item import gate_one_sentence_per_item
 from out_of_scope import gate_oos_search
+from paragraph_first import gate_paragraph_first, gate_paragraph_first_plan
+from paragraph_min_sentences import gate_paragraph_min_sentences, gate_paragraph_min_sentences_plan
+from plan_case_marked import gate_plan_case_marked
 from plan_elements_written import gate_plan_elements_written
 from plan_length import gate_plan_length
 from plan_wall import gate_plan_wall
@@ -45,15 +50,20 @@ def run_plan(doc: Doc, upto: int) -> list[Failure]:
             out += gate_heading_no_colon_dash(heads) + gate_heading_max_words(doc, heads)
         if level == 3:
             out += gate_fact_one_place(doc)
+            out += gate_plan_case_marked(doc)
             out += gate_terms_placed(doc)
             out += gate_plan_wall(doc)
+            out += gate_paragraph_min_sentences_plan(doc)
+            out += gate_list_lead_in_plan(doc)
             out += gate_plan_tiles(doc)
             out += plan_steps_form(doc)
+        out += gate_paragraph_first_plan(doc, level)
         out += gate_plan_length(doc, level)
         pieces = [(f"{PLAN_FILE} {x.id}", " ".join(v for k, v in x.cells.items() if k not in ("parent", "lines")))
                   for r in doc.plans[level] for x in [r] + r.tiles]
         out += gate_oos_search(doc, pieces)
     out += gate_switches(doc)
+    out += bold_config(doc)
     return drop_off(doc, _dedupe(out), "plan")
 
 
@@ -68,6 +78,9 @@ def run_text(doc: Doc, notices: list[str]) -> tuple[list[Failure], list[tuple[Un
     out += gate_semicolons(doc)
     out += gate_one_sentence_per_item(doc)
     out += gate_list_lead_in(doc)
+    out += gate_element_own_form(doc)
+    out += gate_paragraph_first(doc)
+    out += gate_paragraph_min_sentences(doc)
     out += tiles_format(doc)
     out += fenced_format(doc)
     out += gate_text_tiles(doc)
@@ -76,6 +89,7 @@ def run_text(doc: Doc, notices: list[str]) -> tuple[list[Failure], list[tuple[Un
     out += gate_table_flat(doc)
     out += gate_term_first_sentence(doc)
     out += gate_term_marked(doc)
+    out += gate_bold_emphasis(doc)
     out += gate_term_counts(doc)
     out += gate_text_length(doc)
     out += gate_switches(doc)

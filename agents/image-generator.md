@@ -1,6 +1,6 @@
 ---
 name: image-generator
-description: Makes one generated image of a document's plan with an image model. It writes the prompt, generates the picture, looks at it and redoes it until it shows what the plan says. Started by the writer when it reaches a plan element of kind generated_image; gets the document folder and the element id; answers with the file it wrote and its caption.
+description: Makes one generated image of a document's plan with an image model. It writes the prompt, generates the picture, looks at it and redoes it until it shows what the plan says. Started by the writer when it reaches a plan element of kind generated_image; gets the document folder and the element id; answers with the file it wrote and its alt text.
 tools: Read, Write, Edit, Glob, Bash
 ---
 
@@ -84,8 +84,14 @@ cp <folder>/.images/<id>/<n>.prompt.md <folder>/figures/<id>.prompt.md && cp <fo
 Use the extension the script printed for the picture. The prompt file in `figures/` is the one the picture was made
 from, unchanged.
 
-Answer with the picture's path relative to the folder (`figures/<id>.png`) and its caption: one short sentence of
-what the picture shows, in the document's language. The writer uses it as the alt text.
+Answer with two lines:
+```
+file: figures/<id>.png
+alt: <the alt text>
+```
+The alt text is a plain description of what the picture shows, for a reader who cannot see it (a screen reader) and
+for search: one short sentence in the document's language, the subject and what is around it, nothing the picture
+does not show. It is no caption: a caption the reader sees under the picture is the writer's to write, or not.
 
 ## Gates
 Copying the picture into `figures/` runs its gates, and the hook reports to you. On a script failure, fix the

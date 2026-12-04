@@ -30,7 +30,7 @@ only what clearly does.
 
 ## The gate
 
-The reader meets every name on a figure in the text first: a label on a figure (the name of a box,
+The reader meets every name on a figure in the text first (the author, 21.11): a label on a figure (the name of a box,
 a part, a zone, a word on an arrow, a callout) is a name the text has already used before the figure. A label the
 text never named before the figure leaves the reader to guess what it is. It fails when a label names something
 the text before the figure has not named.

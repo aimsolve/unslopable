@@ -14,10 +14,11 @@ Your prompt has three lines: `folder:` (the document folder), `file:` (the gated
 ## The loop
 
 1. Run Bash `python3 "<script>" next "<folder>" "<file>"`. It prints `NONE` when no judge is due, or a round: a
-   numbered list of judges, each with its subagent_type, description and prompt (two lines, `judge_id:` and
-   `input:`).
-2. Start every judge of the round in ONE message: one Agent call per judge, with the subagent_type, the description
-   and the prompt exactly as listed. Add nothing to a prompt and leave nothing out.
+   numbered list of agents (a judge, or a panel of several judges), each with its subagent_type, sometimes a model,
+   its description and its prompt (two lines, `judge_id:` and `input:`).
+2. Start every agent of the round in ONE message: one Agent call per listed agent, with the subagent_type, the model
+   when the line gives one, the description and the prompt exactly as listed. Add nothing to a prompt and leave
+   nothing out.
 3. Run Bash `python3 "<script>" record "<folder>" <id> <id> …` with one <id> per Agent result of step 2: the
    `agentId` the result gives, or its `output_file` path when it gives one. The script reads each judge's verdict
    from its transcript and records it; it prints counts only. Do not copy or retell the judges' answers.

@@ -30,7 +30,7 @@ only what clearly does.
 
 ## The gate
 
-When a figure numbers its arrows or marks (1, 2, 3 …), the numbers are the steps of the text: the
+When a figure numbers its arrows or marks (1, 2, 3 …), the numbers are the steps of the text (the author, 21.11): the
 text around the figure walks the same steps, as many as the figure has, in the same order, and step 2 of the text
 is what arrow 2 shows. It fails when the figure has more or fewer numbers than the text has steps, when the order
 differs, or when a number points at something other than the step of that number in the text.

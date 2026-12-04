@@ -1,4 +1,4 @@
-"""Tests of the plan gate «no wall of plain text» and of the callout and yes/no blocks.
+"""Tests of the plan gate «no wall of plain text» and of the callout and yes/no blocks (the author, 23.11).
 
   python3 -m unittest tests.test_wall_and_blocks -v
 """
@@ -92,7 +92,7 @@ class PlainTextWall(unittest.TestCase):
                 self.assertEqual(wall(plan_of("paragraph:12", f"{kind}:3", "paragraph:6")), [])
 
     def test_other_kinds_neither_add_nor_reset(self):
-        # A summary, a FAQ and the like are neutral
+        # The author, 23.11: a summary, a FAQ and the like are neutral
         self.assertEqual(wall(plan_of("paragraph:6", "summary:8", "paragraph:4")), [])
         self.assertEqual(self.ids(wall(plan_of("paragraph:12", "summary:2", "paragraph:2"))), ["S1.e3"])
         self.assertEqual(self.ids(wall(plan_of("paragraph:6", "faq:3", "paragraph:6", "paragraph:1"))), ["S1.e4"])
@@ -146,9 +146,7 @@ BLOCKS_PLAN = ((FIXTURE / "PLAN.md").read_text(encoding="utf-8")
 CALLOUT = """::: callout
 The pump must not lose its water when it stops. The *check valve*, a part that holds the water, keeps it primed.
 :::"""
-YES_NO = """A guest can read the gauge and cannot change it.
-
-::: yes-no
+YES_NO = """::: yes-no
 - ✓ Reads the pressure gauge.
 - ✓ Asks the owner a question.
 - ✗ Changes the pump's settings.
@@ -320,7 +318,8 @@ class Blocks(unittest.TestCase):
             self.assertIn("items with ✓ are what the thing does", same[0].input)
         finally:
             f.close()
-        f = self.folder(blocks_text().replace("A guest can read the gauge and cannot change it.\n\n", ""))
+        f = self.folder(blocks_text().replace("<!-- S2.2.e0 -->\nThe limits keep the pressure of the pump in a safe range. Four "
+                                              "people decide who may change the limits.\n\n", ""))
         try:
             fs = list_lead_in.gate_list_lead_in(f.doc())
             self.assertEqual(len(fs), 1)
@@ -329,8 +328,8 @@ class Blocks(unittest.TestCase):
             f.close()
 
     def test_a_callout_is_not_a_lead_in(self):
-        f = self.folder(blocks_text().replace("A guest can read the gauge and cannot change it.\n\n",
-                                              "::: callout\nA guest only reads.\n:::\n\n"),
+        f = self.folder(blocks_text().replace("<!-- S2.2.e1 -->\n",
+                                              "<!-- S2.2.e1 -->\n::: callout\nA guest only reads.\n:::\n\n"),
                         plan=BLOCKS_PLAN)
         try:
             self.assertEqual(len(list_lead_in.gate_list_lead_in(f.doc())), 1)

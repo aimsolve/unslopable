@@ -31,14 +31,14 @@ only what clearly does.
 ## The gate
 
 A screenshot of one element of a screen in a manual (a window, a panel, a form, a card) shows that element and
-nothing around it but a thin band: it is cropped close to the element's edge, so the reader sees what
+nothing around it but a thin band (the author, 21.11): it is cropped close to the element's edge, so the reader sees what
 to look at. It fails when the screenshot keeps more of the screen than the element and that band: more of the page
 or of a dimmed layer behind the element, the browser's bars, the desktop, a strip of another window, a wide empty
 margin.
 
 A thin even band of whatever lies around the element (the background, the window, a dimmed layer behind it), or
 its shadow, is fine and wanted: another gate, screenshot-margin, asks every screenshot to keep such a band so that
-the element's edge does not run into the image's edge. A screenshot that is not of one element (a
+the element's edge does not run into the image's edge (the author, 23.11). A screenshot that is not of one element (a
 whole page shown on purpose, as the plan says) passes. Look at the image; the input also has what the plan says the
 screenshot shows and how it is cropped. Name each part outside the element that the crop keeps, in a few words, and
 say in one line where it is (top, left …).

@@ -589,11 +589,14 @@ SNAPSHOT_MAIN = [
     ("list-lead-in", "list at TEXT.md line 18 (S1.e4)", "list-lead-in-7d843a6bf1c5"),
     ("list-lead-in", "table at TEXT.md line 9 (S1.e2)", "list-lead-in-486122b94d47"),
 ]
-SNAPSHOT_FIXTURE = [
-    ("flow-paragraphs", "paragraph at TEXT.md line 12 (S1.e3)", "flow-paragraphs-e9ebb15ba9a7"),
-    ("flow-sections", "section S1", "flow-sections-ee1fe114e490"),
-    ("flow-sections", "section S2", "flow-sections-be6cc621c854"),
-    ("list-lead-in", "list at TEXT.md line 26 (S2.2.e1)", "list-lead-in-a725329a036e"),
+# the fixture with its lead S0 and the intros S2.0.e1 and S2.2.e0 (gate paragraph-first, 26.11): the ids of S1.e3
+# and of the list are the ones from before, the sections' ids follow the new text before them
+SNAPSHOT_FIXTURE = [   # 1.9.0: the list's lead-in is the paragraph S2.2.e0, no paragraph stands under the list's marker
+    ("flow-paragraphs", "paragraph at TEXT.md line 15 (S1.e3)", "flow-paragraphs-e9ebb15ba9a7"),
+    ("flow-sections", "section S0", "flow-sections-435484f6460b"),
+    ("flow-sections", "section S1", "flow-sections-84320233a7ea"),
+    ("flow-sections", "section S2", "flow-sections-33cc14be78f5"),
+    ("list-lead-in", "list at TEXT.md line 33 (S2.2.e1)", "list-lead-in-75f4fb7e97b2"),
 ]
 
 

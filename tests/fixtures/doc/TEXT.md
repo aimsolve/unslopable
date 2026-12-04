@@ -1,5 +1,8 @@
 # A well pump in your house
 
+<!-- S0.e1 -->
+Every house on a well depends on a pump that its owner should understand.
+
 ## When the pump runs
 
 <!-- S1.e1 -->
@@ -13,6 +16,9 @@ The pump must not lose its water when it stops. The *check valve*, a part that h
 
 ## Settings that protect the pump
 
+<!-- S2.0.e1 -->
+Some settings keep the pump safe from damage.
+
 ### Low water cutoff
 
 <!-- S2.1.e1 -->
@@ -20,9 +26,10 @@ A low water cutoff stops the pump when the well runs low. An owner can turn the 
 
 ### Pressure limits
 
-<!-- S2.2.e1 -->
-Four people decide who may change the limits.
+<!-- S2.2.e0 -->
+The limits keep the pressure of the pump in a safe range. Four people decide who may change the limits.
 
+<!-- S2.2.e1 -->
 - Owners change the pump's settings.
 - Plumbers fit parts unless changes are blocked.
 - Guests change nothing.

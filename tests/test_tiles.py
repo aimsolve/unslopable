@@ -72,13 +72,18 @@ GARDEN_TERMS = "# Terms\n"
 GARDEN_PLAN = """
 # Plan
 
+- S0 · **Lead** · a garden that needs water · heading: none · 2 lines
+  - S0.e1 · paragraph · a small garden needs water every summer day · 2 lines
 - S1 · **Dry beds** · why the beds dry out · 10 lines
   - S1.e1 · paragraph · the sun dries the beds by noon · facts: F1 · 4 lines
   - S1.e2 · figure · the beds of one garden · 6 lines
-- S2 · **Tools for watering** · the tools a gardener picks from · 10 lines
+- S2 · **Tools for watering** · the tools a gardener picks from · 11 lines
+  - S2.0 · **Intro** · rain first, then the tools · heading: none · 1 line
+    - S2.0.e1 · paragraph · the beds get water from rain or from a tool · 1 line
   - S2.1 · **Rain** · what rain gives the beds · 3 lines
     - S2.1.e1 · paragraph · rain waters the beds for free · facts: F2 · 3 lines
   - S2.2 · **Tools** · the tools to pick from · 7 lines
+    - S2.2.e0 · paragraph · the gardener picks one tool · 1 line
     - S2.2.e1 · tiles · the ways to water a garden the reader picks from · 6 lines
       - S2.2.e1.t1 · **Hose** · reaches every bed from one tap · graphic: a coiled green hose with a spray nozzle · 2 lines
       - S2.2.e1.t2 · **Watering can** · carries water to a few pots · graphic: a tin watering can pouring on a pot · 1 line
@@ -103,6 +108,9 @@ CAN_ITEM = f"- ![{CAN_ALT}](figures/S2.2.e1.t2.svg) **Watering can:** carries wa
 GARDEN_TEXT = f"""
 # Watering a small garden
 
+<!-- S0.e1 -->
+A small garden needs water on every summer day, in the morning or at night.
+
 ## Dry beds
 
 <!-- S1.e1 -->
@@ -113,12 +121,18 @@ The summer sun dries the beds by noon. A bed that dries out every day loses its 
 
 ## Tools for watering
 
+<!-- S2.0.e1 -->
+The beds get water from rain or from a tool.
+
 ### Rain
 
 <!-- S2.1.e1 -->
 Rain waters every bed for free. In a dry month it does not come often enough.
 
 ### Tools
+
+<!-- S2.2.e0 -->
+Most gardeners own more than one tool.
 
 <!-- S2.2.e1 -->
 A gardener picks one way to water the beds.
@@ -209,7 +223,8 @@ class PlanTiles(unittest.TestCase):
         try:
             d = f.doc()
             self.assertEqual(d.plan_problems, [])
-            self.assertEqual([r.id for r in d.plans[3]], ["S1.e1", "S1.e2", "S2.1.e1", "S2.2.e1"])
+            self.assertEqual([r.id for r in d.plans[3]], ["S0.e1", "S1.e1", "S1.e2", "S2.0.e1", "S2.1.e1", "S2.2.e0",
+                                                          "S2.2.e1"])
             for r in d.plans[3]:
                 if r.id != "S2.2.e1":
                     self.assertEqual(tiles_of(r), [], r.id)
@@ -260,9 +275,12 @@ class PlanTiles(unittest.TestCase):
         plans, probs = docs.read_plan(GARDEN_PLAN_NO_TILES.lstrip("\n"))
         self.assertEqual(probs, [])
         self.assertEqual(docs.level_text(plans[3]),
+                         "- S0.e1 (under S0) · paragraph · a small garden needs water every summer day · 2 lines\n"
                          "- S1.e1 (under S1) · paragraph · the sun dries the beds by noon · facts: F1 · 4 lines\n"
                          "- S1.e2 (under S1) · figure · the beds of one garden · 6 lines\n"
+                         "- S2.0.e1 (under S2.0) · paragraph · the beds get water from rain or from a tool · 1 line\n"
                          "- S2.1.e1 (under S2.1) · paragraph · rain waters the beds for free · facts: F2 · 3 lines\n"
+                         "- S2.2.e0 (under S2.2) · paragraph · the gardener picks one tool · 1 line\n"
                          "- S2.2.e1 (under S2.2) · list · the ways to water a garden · 6 lines\n")
 
     # -- the plan gates

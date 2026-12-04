@@ -31,7 +31,7 @@ only what clearly does.
 
 ## The gate
 
-Things put side by side are compared, so they must be comparable. The items of a list, the tiles of a
+Things put side by side are compared, so they must be comparable (the author, 21.11). The items of a list, the tiles of a
 set, the rows of a table (by their labels) and the columns of a table (by their headers) are each one kind of thing:
 all roles, all steps, all plans, all risks — not three roles and a setting. They are also in one form: all nouns or
 all actions, all full sentences or all short phrases, the same parts in the same order (a title then a body in every

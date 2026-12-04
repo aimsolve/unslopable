@@ -33,7 +33,8 @@ only what clearly does.
 
 A list, a table or tiles often name items that come from an outside source: the codes or names of someone else's
 list, a grade from a standard, a model from a maker's catalogue. The reader does not know what stands behind such a
-name, so each one is in the document's term list (TERMS.md), and the author decided there how the reader gets it. Find every item of the block that comes from an outside source and check it against the list:
+name, so each one is in the document's term list (TERMS.md), and the author decided there how the reader gets it
+(the author, 23.11). Find every item of the block that comes from an outside source and check it against the list:
 
 - **Not in TERMS.md** fails, whatever the text does with it.
 - **Under `## Explain`** (or marked `explain` in the older one-line form): the text explains what the item means
