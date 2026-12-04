@@ -175,14 +175,14 @@ Every gate, what it checks, whether it is on by default and its script, judge or
 
 ## How the judges run: settings
 
-Four GATES.md keys decide how the judges run (`gates/lib/judge_settings.py`). Each is off while its line is absent,
+Five GATES.md keys decide how the judges run (`gates/lib/judge_settings.py`). Each is off while its line is absent,
 and the judges then run as described above. A project sets them for all its documents in `.unslopable/GATES.md`,
 looked for the same way as its gate library but by its own file (the document folder or the nearest folder above it
 that has the file, else `$CLAUDE_PROJECT_DIR`), in the same `key: value` format; a key in the document's own GATES.md
-wins over the project's (`docs.config`), and `judges: single` or `project_judges: on_write` turns a project's switch
-off for one document. Another value than the ones listed fails every gated write, figures included, as `config`. The
-hook records the run's `judges` and `judge_model` with the run in `.gates/due.json`, and the gate runner's script goes
-by them, so one gate run has one decision.
+wins over the project's (`docs.config`), and `judges: single`, `project_judges: on_write` or `judge_places: together`
+turns a project's switch off for one document. Another value than the ones listed fails every gated write, figures
+included, as `config`. The hook records the run's `judges` and `judge_model` with the run in `.gates/due.json`, and
+the gate runner's script goes by them, so one gate run has one decision.
 
 - `judges: panel` — `collect_judges.py next` packs the judges of a round, in the run's order, into panels: one
   subagent `unslopable:gate-panel` (`gates/judges/gate-panel.md`) judges up to 8 of them with at most 24000
@@ -202,6 +202,15 @@ by them, so one gate run has one decision.
   own gates (`gate-custom`) start only once every element of the plan's last level has text. Their scripts run on
   every write, and a script failure is reported as always. Such a judge reads the whole TEXT.md for its places; run on
   every write, it judged the same sections again each time a new one was written.
+- `judge_places: each` — every place a script of the project's library or of the document's own gates prints as a
+  `CHECK:` line is its own judge, instead of one judge for all the places of a gate's run. A PASSED verdict is kept by
+  the place's words and its gate's rule, not by its line: when an edit above it moves `TEXT.md line 12` to line 15, it
+  is not judged again; when its words change, only it is. A place that said NOT PASSED is judged again on every write
+  of its file, since its judge reads the file around it and the fix may be next to its words. Its judge's input is
+  the project gate's prompt and where things are (a document's own gate: its rule), the file checked and the one
+  place, with its current line. Why: one judge for all the places judged every place of the gate again after a fix of
+  one of them. The first write of a file starts one judge per place, each reading the file, so it starts more agents
+  than one judge per gate; with `judges: panel` they share panels like any judge.
 
 ## A project's own gates
 
@@ -239,23 +248,26 @@ is wrong with library.md (an unknown Default, a link to a missing file, a plugin
 script, a script whose first line names no file) fails every gated write as `config` until it is fixed.
 
 **A script** follows the contract of a document's own gates: the first line is a comment naming the file it checks,
-`PLAN.md`, `TEXT.md`, or `figures/` or a pattern such as `figures/*.svg`; the hook runs it on every write of that
-file as `python3 <script> <document folder>` (a figure: `… <document folder> <figure file>`), within 60 s. It prints
-one line per failure (where, what is wrong, how to fix); a line `CHECK: <where> — <the words>` is a place for the
-gate's judge; no output means passed. Exit 0 or 1; another exit code with no output is a failure of the script. A
-failure reaches the writer as `[<gate>] …`, like a plugin gate's. In its environment `UNSLOPABLE_PROJECT_GATES` is the
-library folder (data: `$UNSLOPABLE_PROJECT_GATES/data/…`), and its PYTHONPATH has the library's `lib/` and then the
-plugin's `gates/lib/` (so `from docs import load` reads the document as the plugin's gates do). Per-document values
-(a product, a query) are in the document folder: GATES.md keys, or files the project's pipeline writes there.
+`PLAN.md`, `TEXT.md`, or `figures/` or a pattern such as `figures/*.svg`; the hook runs it on every write of that file
+as `python3 <script> <document folder>` (a figure: `… <document folder> <figure file>`), within 60 s. It prints one
+line per failure (where, what is wrong, how to fix); a line `CHECK: <where> — <the words>` is a place for the gate's
+judge; no output means passed. Name a place as `TEXT.md line 12 (S1.e2) — <the words>`: with `judge_places: each` only
+`TEXT.md line N` / `PLAN.md line N` is left out of what keeps its verdict, so the element tells apart places whose
+words are the same. Exit 0 or 1; another exit code with no output is a failure of the script. A failure reaches the
+writer as `[<gate>] …`, like a plugin gate's. In its environment `UNSLOPABLE_PROJECT_GATES` is the library folder
+(data: `$UNSLOPABLE_PROJECT_GATES/data/…`), and its PYTHONPATH has the library's `lib/` and then the plugin's
+`gates/lib/` (so `from docs import load` reads the document as the plugin's gates do). Per-document values (a product,
+a query) are in the document folder: GATES.md keys, or files the project's pipeline writes there.
 
 **A judge** is a prompt file as the plugin's `gates/judges/gate-*.md`: what fails, what passes (frontmatter, if any,
 is dropped; `{folder}` becomes the document folder and `{library}` the library folder). A project cannot register a
 subagent with the plugin, so the plugin's generic judge `unslopable:gate-project` (`gates/judges/gate-project.md`,
 tools: Read) runs it: when the gate's script prints CHECK lines, the hook writes one judge input with the project's
-prompt, the document and library folders, the checked file and the places, and the gate runner starts
-`unslopable:gate-project` on it like any judge. Its verdict is recorded, reported and shown in the viewer under the
-gate's name, and it is not run again while its input stays the same. A judge decides the places its script found,
-so a judge gate always has a script; a gate that needs a model on a whole section prints that section as its place.
+prompt, the document and library folders, the checked file and the places (one input per place with
+`judge_places: each`, see «How the judges run: settings»), and the gate runner starts `unslopable:gate-project` on it
+like any judge. Its verdict is recorded, reported and shown in the viewer under the gate's name, and it is not run
+again while its input stays the same. A judge decides the places its script found, so a judge gate always has a
+script; a gate that needs a model on a whole section prints that section as its place.
 
 **Tests**: `tests/test_project_gates.py` builds a sample project library (a script gate, a judge gate, an idea) and
 runs it through the hook, the gate runner's script and the viewer.

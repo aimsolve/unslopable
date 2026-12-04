@@ -91,7 +91,10 @@ document can decide. You never write the plan or the text.
 - When only a model can decide a place (the words alone do not say whether the rule is broken), the script prints
   that place as `CHECK: <where> — <the words>` instead of a failure, and the gate's rule for the judge goes next to
   the script as `.gates/custom/<gate>.md`: what breaks the rule, what does not, in a few lines. The hook gives every
-  CHECK place of the run to one judge with that rule. A plain line stays a failure.
+  CHECK place of the run to one judge with that rule (with `judge_places: each` in GATES.md, each place to a judge of
+  its own). Let `<where>` name the element too, `TEXT.md line 12 (S1.e2)`: a place judged on its own keeps a
+  passed verdict when its line moves only while its words, element included, tell it apart. A plain line stays a
+  failure.
 
 ## End
 End your turn with a short list: the numbers you set, and each script with its rule in one line.

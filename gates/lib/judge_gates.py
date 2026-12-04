@@ -2,8 +2,9 @@
 
 A judge request is one subagent run for one gate on one unit (a plan level, a heading, a term, a paragraph, a
 section). Its input is written to a file in the document's `.gates/inputs/`; the prompt the session gives the
-subagent is only `judge_id` and the input path. The id carries a hash of the input, so a judge whose input did not
-change is not run again (its verdict is in `.gates/verdicts.json`).
+subagent is only `judge_id` and the input path. The id carries a hash of the input (or of its `key`, when set: a
+place judged on its own is kept by its words, not its line), so a judge whose input did not change is not run again
+(its verdict is in `.gates/verdicts.json`).
 """
 from __future__ import annotations
 
@@ -42,6 +43,7 @@ class JudgeRequest:
     unit: str
     input: str
     agent_type: str = ""  # a gate with no subagent of its own (a project's gate) names the judge that runs it
+    key: str = ""  # what the verdict is kept by, when not the whole input (judge_settings.place_requests)
 
     @property
     def agent(self) -> str:
@@ -49,7 +51,7 @@ class JudgeRequest:
 
     @property
     def id(self) -> str:
-        h = hashlib.sha1(f"{self.gate}\n{self.input}".encode("utf-8")).hexdigest()[:12]
+        h = hashlib.sha1(f"{self.gate}\n{self.key or self.input}".encode("utf-8")).hexdigest()[:12]
         return f"{self.gate}-{h}"
 
 

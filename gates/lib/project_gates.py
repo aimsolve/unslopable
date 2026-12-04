@@ -29,6 +29,7 @@ from pathlib import Path
 
 from common import _LIBRARY_NAME, Failure, gates_off, gates_on, library_gates, run_gate_script
 from docs import project_file
+from judge_settings import place_requests
 
 LIBRARY_DIR = Path(".unslopable") / "gates"
 DEFAULTS = ("on", "off", "manuals", "per document", "not built yet")
@@ -204,13 +205,11 @@ def project_gates(doc, target: str, judge_cls) -> tuple[list[Failure], list]:
             checked = _image_part(folder, target, render(folder, target), "The file checked")
         else:
             checked = f"## The file checked (read it for the context of each place)\n\n{folder / target}\n"
-        reqs.append(judge_cls(g.name, f"{target} · {g.name}",
-                              f"## The judge's prompt of this gate (from {g.judge})\n\n"
-                              f"{judge_prompt(g.judge, folder, lib)}\n\n"
-                              f"## Where things are\n\n- the document folder: {folder}\n"
-                              f"- the project's gate library: {lib}\n\n{checked}\n"
-                              "## The places a script found\n\n" + "".join(f"- {c}\n" for c in checks),
-                              agent_type=AGENT))
+        reqs += place_requests(doc.config, judge_cls, g.name, f"{target} · {g.name}",
+                               f"## The judge's prompt of this gate (from {g.judge})\n\n"
+                               f"{judge_prompt(g.judge, folder, lib)}\n\n"
+                               f"## Where things are\n\n- the document folder: {folder}\n"
+                               f"- the project's gate library: {lib}\n\n{checked}\n", checks, agent_type=AGENT)
     return fails, reqs
 
 

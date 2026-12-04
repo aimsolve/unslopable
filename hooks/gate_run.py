@@ -14,8 +14,11 @@ folder, the file and `collect_judges.py`. A hook cannot start a subagent, so the
 due judge itself, in rounds, records their verdicts and writes `.gates/report-<file>.md`; its whole answer is one
 line, `PASSED` or `NOT PASSED — N places, details in <report file>`. On NOT PASSED the chat reads the report, fixes
 its own file point by point and writes it again, and this hook runs again. A judge whose input did not change is not
-run again: its verdict stands in `.gates/verdicts.json`. When no judge is due but some said NOT PASSED with the same
-input, the hook writes the report itself and gives the chat the same line.
+run again: its verdict stands in `.gates/verdicts.json`. A place judged on its own (`judge_places: each`) keeps a
+PASSED verdict while its words stay the same, wherever its line moves; one that said NOT PASSED is judged again on
+every write of its file, since its judge reads the file around it and the fix may be next to its words. When no judge
+is due but some said NOT PASSED with the same input, the hook writes the report itself and gives the chat the same
+line.
 
 A plan level counts as approved while PLAN.md has its line `Approved <sections|subsections|elements> by …` and the
 level's items are the ones that line was written for (`.gates/approved.json`): a level edited after its approval
@@ -115,6 +118,17 @@ def write_inputs(gstate, state: Path, reqs, gated: Path) -> None:
         {r.id: {"gate": r.gate, "unit": r.unit, "agent": r.agent, "file": str(gated)} for r in reqs}))
 
 
+def judge_again(gstate, state: Path, reqs, verdicts: dict) -> None:
+    """The places judged on their own (`judge_places: each`: a request with a `key`) that said NOT PASSED lose that
+    verdict, here and in `.gates/verdicts.json`, so this write of their file judges them again: their id follows their
+    words, while their judge reads the file around them."""
+    again = [r.id for r in reqs if r.key and verdicts.get(r.id, {}).get("verdict") == "NOT PASSED"]
+    if again:
+        gstate.update(state / "verdicts.json", lambda d: [d.pop(j, None) for j in again])
+        for j in again:
+            verdicts.pop(j, None)
+
+
 def write_due(gstate, state: Path, name: str, reqs, due, config: dict) -> None:
     """The run on `name` for the gate runner: every judge of the run (for its report), the ones due now, and how the
     runner starts them (GATES.md `judges`, `judge_model`: judge_settings.run_settings). A new run gives each due
@@ -162,14 +176,15 @@ def approval_step(gstate, JudgeRequest, doc, level: int, state: Path) -> str:
 
 # ---------------------------------------------------------------- the document's own gates
 
-def custom_gates(folder: Path, name: str, failure_cls, judge_cls) -> tuple[list, list]:
+def custom_gates(folder: Path, name: str, failure_cls, judge_cls, config: dict | None = None) -> tuple[list, list]:
     """Run every `.gates/custom/*.py` whose first line names `name` (PLAN.md or TEXT.md), as the gates stage writes
     them: `python3 <script> <folder>`, one stdout line per place, no output = passed.
 
     A plain line is a failure. A line starting with `CHECK:` is a place for a judge: when `.gates/custom/<gate>.md`
-    holds the gate's rule, every CHECK place of one run goes to one judge `gate-custom` with that rule.
-    Returns (failures, judge requests)."""
+    holds the gate's rule, every CHECK place of one run goes to one judge `gate-custom` with that rule (one judge per
+    place with `judge_places: each` in the document's `config`). Returns (failures, judge requests)."""
     from common import run_gate_script
+    from judge_settings import place_requests
     fails, reqs = [], []
     for script in sorted((folder / ".gates" / "custom").glob("*.py")):
         try:
@@ -189,11 +204,10 @@ def custom_gates(folder: Path, name: str, failure_cls, judge_cls) -> tuple[list,
             fails.append(failure_cls(gate, name, "", f"the script printed CHECK lines but {rule_file.name} (the "
                                      "judge's rule) is missing or empty; write it next to the script"))
             continue
-        places = "".join(f"- {c}\n" for c in checks)
-        reqs.append(judge_cls("custom", f"{name} · {script.stem}",
-                              f"## The rule of this gate (from {rule_file})\n\n{rule}\n\n"
-                              f"## The file checked (read it for the context of each place)\n\n{folder / name}\n\n"
-                              f"## The places a script found\n\n{places}"))
+        reqs += place_requests(config or {}, judge_cls, "custom", f"{name} · {script.stem}",
+                               f"## The rule of this gate (from {rule_file})\n\n{rule}\n\n"
+                               f"## The file checked (read it for the context of each place)\n\n{folder / name}\n\n",
+                               checks)
     return fails, reqs
 
 
@@ -277,7 +291,7 @@ def main() -> None:
         fails += more
         stage = f"the plan down to its {LEVELS[upto]}"
 
-    more_fails, custom_reqs = custom_gates(folder, name, Failure, JudgeRequest)
+    more_fails, custom_reqs = custom_gates(folder, name, Failure, JudgeRequest, doc.config)
     fails += more_fails
     from project_gates import project_gates  # the gates of the project's own library (.unslopable/gates/)
     more_fails, project_reqs = project_gates(doc, name, JudgeRequest)
@@ -320,6 +334,7 @@ def main() -> None:
     reqs += custom_reqs
     reqs = drop_off(doc, reqs, kind)
     verdicts = gstate.read(state / "verdicts.json")
+    judge_again(gstate, state, reqs, verdicts)
     new, standing = [], []
     for r in reqs:
         v = verdicts.get(r.id)
@@ -489,7 +504,7 @@ def figure_report(gstate, folder: Path, rels: list) -> tuple[str, set]:
         n = history.entry(folder, rel)  # kept by track(); the gates note their outcome on it
         f1, r1 = run_figure(doc, rel, notices)
         f1, r1 = drop_off(doc, f1), drop_off(doc, r1)
-        f2, r2 = custom_figure_gates(folder, rel)
+        f2, r2 = custom_figure_gates(folder, rel, doc.config)
         f3, r3 = project_gates(doc, rel, JudgeRequest)  # the project's own library (.unslopable/gates/)
         f2, r2 = f2 + f3, r2 + r3
         if f1 or f2:
@@ -518,6 +533,7 @@ def figure_report(gstate, folder: Path, rels: list) -> tuple[str, set]:
         log(f"{folder} {names}: {len(fails)} script failures")
         return "\n".join(parts), failed
     verdicts = gstate.read(state / "verdicts.json")
+    judge_again(gstate, state, reqs, verdicts)
     new = [r for r in reqs if not verdicts.get(r.id)]
     standing = [r for r in reqs if verdicts.get(r.id, {}).get("verdict") == "NOT PASSED"]
     for r in new:  # each request records the figure it is about

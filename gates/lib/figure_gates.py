@@ -106,10 +106,12 @@ def _targets(first_line: str, rel: str) -> bool:
     return False
 
 
-def custom_figure_gates(folder: Path, rel: str) -> tuple[list[Failure], list[JudgeRequest]]:
+def custom_figure_gates(folder: Path, rel: str, config: dict | None = None) -> tuple[list[Failure], list[JudgeRequest]]:
     """The document's own gates on a figure file: `.gates/custom/<gate>.py` whose first line names `figures/…`, run
     as `python3 <script> <folder> <figure file>`; one stdout line per place, no output = passed. A `CHECK:` line goes
-    to judge gate-custom with the rule from `<gate>.md` and the image to read."""
+    to judge gate-custom with the rule from `<gate>.md` and the image to read (one judge per place with
+    `judge_places: each` in the document's `config`)."""
+    from judge_settings import place_requests
     fails, reqs = [], []
     for script in sorted((folder / ".gates" / "custom").glob("*.py")):
         try:
@@ -129,11 +131,9 @@ def custom_figure_gates(folder: Path, rel: str) -> tuple[list[Failure], list[Jud
             fails.append(Failure(gate, rel, "", f"the script printed CHECK lines but {rule_file.name} (the judge's "
                                  "rule) is missing or empty; write it next to the script"))
             continue
-        places = "".join(f"- {c}\n" for c in checks)
-        reqs.append(JudgeRequest("custom", f"{rel} · {script.stem}",
-                                 f"## The rule of this gate (from {rule_file})\n\n{rule}\n\n"
-                                 f"{_image_part(folder, rel, render(folder, rel), 'The file checked')}\n"
-                                 f"## The places a script found\n\n{places}"))
+        reqs += place_requests(config or {}, JudgeRequest, "custom", f"{rel} · {script.stem}",
+                               f"## The rule of this gate (from {rule_file})\n\n{rule}\n\n"
+                               f"{_image_part(folder, rel, render(folder, rel), 'The file checked')}\n", checks)
     return fails, reqs
 
 

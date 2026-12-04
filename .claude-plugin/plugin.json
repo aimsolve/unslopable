@@ -1,6 +1,6 @@
 {
   "name": "unslopable",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "Document generator that writes readable documents without AI slop. A multi-stage agentic pipeline: an interview of the author defines the reader and the questions the document must answer; then a section list, a plan, writer, stylist, judges, editor, fact checker and render. Every stage is a model agent; script checks and model judges test its output, and the author approves the reader, the section list and the plan at gates.",
   "agents": [
     "./agents/brief-critic.md",
