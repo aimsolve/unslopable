@@ -16,8 +16,8 @@ from pathlib import Path
 from dataclasses import dataclass
 
 from docs import ITEM_KINDS, LEVELS, NO, PLAN_FILE, PROSE_KINDS, TEXT_KINDS, YES, Block, Doc, brief_part, level_text, plain, plan_text
-from common import ENUMERATION_KINDS, Unit, block_name, opens_paragraph, element_kind, first_uses, label, \
-    summary_elements, tables
+from common import ENUMERATION_KINDS, Unit, block_name, opens_paragraph, element_kind, first_uses, gate_is_on, \
+    label, summary_elements, tables
 # the finders of the gate scripts whose judges are built here
 from announced_count import count_hits
 from dates import date_hits
@@ -563,10 +563,21 @@ def text_requests_2311(doc: Doc, truncated: dict[int, list[str]] | None = None) 
     def unit(i: int) -> str:
         return f"{blocks[i].kind} at TEXT.md line {blocks[i].line_no} ({blocks[i].element})"
 
-    # no talk about the document, no announcing later contents: off by default, one judge per flagged block
-    for gate, finder in (("no-document-talk", document_talk_hits), ("no-announcing", announcing_hits)):
-        for i, hits in finder(doc):
-            out.append(JudgeRequest(gate, unit(i), _sentences_and_block("Flagged sentences", hits, blocks[i])))
+    # no talk about the document: off by default; once on, one judge per element, in whatever language the text is
+    # (the script knows English words only: the sentences it finds are marked for the judge)
+    if gate_is_on(doc, "no-document-talk"):
+        flagged: dict[str, list[str]] = {}
+        for i, hits in document_talk_hits(doc):
+            flagged.setdefault(blocks[i].element, []).extend(hits)
+        for el, line, text in elements_text(doc):
+            marked = "".join(f"- «{h}»\n" for h in flagged.get(el, []))
+            out.append(JudgeRequest("no-document-talk", f"element {el} at TEXT.md line {line}",
+                                    f"## The element's text\n\n{text}\n"
+                                    + (f"\n## Sentences a script flagged by English words\n\n{marked}" if marked
+                                       else "")))
+    # no announcing later contents: off by default, one judge per flagged block
+    for i, hits in announcing_hits(doc):
+        out.append(JudgeRequest("no-announcing", unit(i), _sentences_and_block("Flagged sentences", hits, blocks[i])))
 
     # a full-sentence example stands on its own line: one judge per paragraph with an example marker
     for i, hits in example_hits(doc):

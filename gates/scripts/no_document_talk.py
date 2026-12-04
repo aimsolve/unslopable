@@ -1,5 +1,6 @@
 """no-document-talk (both, off by default): finds sentences that talk about the document itself («this report
-covers…»); one judge per paragraph or list with such sentences."""
+covers…») by English words. Once the gate is on, every element of the text has a judge that decides in any language
+(judge_gates.text_requests_2311); the sentences found here are only marked in their element's input."""
 from __future__ import annotations
 
 import re

@@ -1696,8 +1696,10 @@ NEW_TEXT_JUDGES = ("no-document-talk", "no-announcing", "no-repetition", "exampl
 
 
 class DocumentTalkAndAnnouncing(unittest.TestCase):
-    """Library line 69: no talk about the document itself, no announcing later contents — both off by default and
-    switched on by `gates_on:` in GATES.md; one judge per paragraph with a flagged sentence."""
+    """Library rows no-document-talk and no-announcing: no talk about the document itself, no announcing later
+    contents — both off by default and switched on by `gates_on:` in GATES.md. no-announcing: one judge per
+    paragraph with a flagged sentence.
+    no-document-talk: one judge per element with text, in any language; more in test_document_talk."""
 
     TALK = {"S1.e1": "This report covers the bakery's morning. The ovens start before dawn. "
                      "This document also describes the shop.",
@@ -1712,28 +1714,33 @@ class DocumentTalkAndAnnouncing(unittest.TestCase):
         finally:
             f.close()
 
-    def test_on_gives_one_judge_per_flagged_paragraph(self):
+    def test_on_announcing_per_flagged_paragraph_and_talk_per_element(self):
         f = bakery(self.TALK, **{"GATES.md": with_gates_on("no-document-talk; no-announcing")})
         try:
             reqs = jg.text_requests(f.doc(), [])
             talk = reqs_of(reqs, "no-document-talk")
             ann = reqs_of(reqs, "no-announcing")
-            # two talk sentences in one paragraph: still one judge for that paragraph
+            # no-document-talk: one judge per element with text, flagged or not (five elements of the bakery)
+            self.assertEqual(len(talk), 5, [r.unit for r in talk])
+            for el in ("S1.e1", "S1.e2", "S2.e1", "S2.e2", "S3.e1"):
+                self.assertEqual(len([r for r in talk if re.search(rf"\b{re.escape(el)}\b", r.unit)]), 1, el)
+            # two talk sentences in one paragraph: still one judge, and it holds both
             self.assertEqual(len([r for r in talk if "This report covers" in r.input]), 1)
-            self.assertTrue(any("This document also describes the shop" in r.input for r in talk))
+            self.assertTrue(any("This report covers" in r.input and "This document also describes the shop" in r.input
+                                for r in talk))
             self.assertEqual(len([r for r in ann if "In the next section we look at prices" in r.input]), 1)
-            # ordinary paragraphs give no judge
-            for r in talk + ann:
+            # ordinary paragraphs give no announcing judge
+            for r in ann:
                 for plain_text in ("The shop opens at seven", "Regulars ask", "Unsold bread"):
                     self.assertNotIn(plain_text, r.input, (r.gate, r.unit))
         finally:
             f.close()
 
-    def test_ordinary_text_gives_no_judge_when_on(self):
+    def test_ordinary_text_gives_talk_judges_and_no_announcing_judge_when_on(self):
         f = bakery(**{"GATES.md": with_gates_on("no-document-talk; no-announcing")})
         try:
             g = gates_of(jg.text_requests(f.doc(), []))
-            self.assertNotIn("no-document-talk", g)
+            self.assertEqual(g.count("no-document-talk"), 5)  # one per element: the judge reads any language
             self.assertNotIn("no-announcing", g)
         finally:
             f.close()
